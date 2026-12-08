@@ -67,7 +67,13 @@ Syncro is a Laravel application for an academic institution to collect, review, 
 
    The queue worker is needed for queued AI draft generation. The scheduler checks due Facebook posts. If you only need to work on a page or synchronous feature, the app and Vite processes may be enough.
 
-`composer run dev` is also available and starts the Laravel server, queue listener, log tail, and Vite together. It requires the Composer script's `npx concurrently` dependency.
+`composer run dev` starts the Laravel server, queue listener, and Vite together. Keep it running while using the app so queued AI drafts are processed. Pail is not included because it requires the `pcntl` PHP extension, which is unavailable in common Windows PHP installations. To follow the Laravel log in PowerShell, use:
+
+```powershell
+Get-Content storage\logs\laravel.log -Wait -Tail 30
+```
+
+On platforms with `pcntl`, you can run `php artisan pail --timeout=0` in a separate terminal if you prefer Pail's log view.
 
 ### Optional demo data
 
