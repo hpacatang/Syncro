@@ -29,10 +29,14 @@ class DashboardPagesTest extends TestCase
         $this->actingAs($pair)
             ->get(route('dashboard'))
             ->assertOk()
-            ->assertSee('Content Queue', false);
+            ->assertSee('Content Queue', false)
+            ->assertSee(route('staff.media-gallery'), false)
+            ->assertSee('Media gallery', false)
+            ->assertDontSee('Recent Media Uploads')
+            ->assertDontSee('Quick Actions');
     }
 
-    public function test_staff_dashboard_does_not_check_remote_storage_while_rendering_media_previews(): void
+    public function test_staff_dashboard_does_not_load_media_for_removed_dashboard_preview(): void
     {
         $pair = User::factory()->create(['role' => 'pair']);
         $org = User::factory()->create(['role' => 'org']);
@@ -45,7 +49,7 @@ class DashboardPagesTest extends TestCase
         $this->actingAs($pair)
             ->get(route('dashboard'))
             ->assertOk()
-            ->assertSee('submission-media/submissions/media/remote-photo.jpg', false);
+            ->assertDontSee('submission-media/submissions/media/remote-photo.jpg', false);
     }
 
     public function test_media_gallery_does_not_check_remote_storage_for_every_record(): void
@@ -76,6 +80,17 @@ class DashboardPagesTest extends TestCase
             ->get(route('org.dashboard'))
             ->assertOk()
             ->assertSee('Your Submissions', false);
+    }
+
+    public function test_org_sidebar_links_to_their_media_gallery(): void
+    {
+        $org = User::factory()->org()->create();
+
+        $this->actingAs($org)
+            ->get(route('org.dashboard'))
+            ->assertOk()
+            ->assertSee('Media gallery')
+            ->assertSee(route('staff.media-gallery'), false);
     }
 
     public function test_guest_auth_pages_use_built_local_assets_instead_of_cdns(): void

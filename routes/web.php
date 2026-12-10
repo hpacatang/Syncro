@@ -29,6 +29,9 @@ Route::post('/logout', [UserController::class, 'logout'])->name('logout');
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [UserController::class, 'profile'])->name('profile');
     Route::put('/profile', [UserController::class, 'updateProfile'])->name('profile.update');
+    Route::get('/dashboard/media-gallery', [StaffToolsController::class, 'mediaGallery'])
+        ->middleware('role:super_admin,admin,pair,department,org')
+        ->name('staff.media-gallery');
 
     Route::get('/submission-media/{path}', [SubmissionMediaController::class, 'show'])
         ->where('path', '.*')
@@ -102,7 +105,6 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::middleware('isAdmin')->group(function () {
-        Route::get('/dashboard/media-gallery', [StaffToolsController::class, 'mediaGallery'])->name('staff.media-gallery');
         Route::get('/dashboard/caption-assist', [StaffToolsController::class, 'captionAssist'])->name('staff.caption-assist');
         Route::post('/api/pair/caption-from-media', [StaffToolsController::class, 'captionFromMedia'])->name('api.pair.caption-from-media');
     });

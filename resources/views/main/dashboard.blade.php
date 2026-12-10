@@ -225,64 +225,9 @@
                 </div>
             </div>
 
-            <div class="syncro-sidebar-card card">
-                <div class="card-header bg-white py-3">
-                    <h5 class="mb-0 fw-bold">Quick Actions</h5>
-                </div>
-                <div class="card-body">
-                    <a href="{{ route('staff.caption-assist') }}" class="btn btn-primary w-100 mb-2 text-decoration-none">
-                        <i class="fas fa-magic"></i> Generate captions
-                    </a>
-                    <a href="{{ route('staff.media-gallery') }}" class="btn btn-outline-secondary w-100 mb-2 text-decoration-none">
-                        <i class="fas fa-images"></i> View media gallery
-                    </a>
-                </div>
-            </div>
         </div>
     </div>
 
-    <div class="syncro-panel">
-        <div class="syncro-panel__header">
-            <h5 class="mb-0 fw-bold">Recent Media Uploads</h5>
-        </div>
-        <div class="syncro-panel__body">
-            @if(count($submissions) === 0 || !$submissions->whereNotNull('media_paths')->count())
-                <div class="text-center py-5">
-                    <i class="fas fa-images text-muted" style="font-size: 3rem;"></i>
-                    <p class="text-muted mt-3">No media uploads yet</p>
-                    <p class="text-muted small">Media from submissions will appear here</p>
-                </div>
-            @else
-                @php $mediaShown = 0; @endphp
-                <div class="row g-3">
-                    @foreach($submissions->whereNotNull('media_paths') as $submission)
-                        @if($mediaShown >= 8)
-                            @break
-                        @endif
-                        @if(is_array($submission->media_paths))
-                            @foreach($submission->media_paths as $media)
-                                @if($mediaShown >= 8)
-                                    @break
-                                @endif
-                                <div class="col-md-3">
-                                    <x-submission-media-tile
-                                        :path="$media"
-                                        :caption="$submission->user?->displayName() ?? 'Unknown'"
-                                    />
-                                </div>
-                                @php $mediaShown++; @endphp
-                            @endforeach
-                        @endif
-                    @endforeach
-                </div>
-                @if($mediaShown === 0)
-                    <div class="text-center py-4 text-muted small">
-                        Media filenames are recorded but files were not found in storage. Re-upload attachments or check Supabase / storage configuration.
-                    </div>
-                @endif
-            @endif
-        </div>
-    </div>
 </div>
 
 

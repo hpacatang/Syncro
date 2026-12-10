@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Media;
+use App\Models\Submission;
+use App\Models\User;
 use App\Support\SubmissionMedia;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -18,7 +21,13 @@ class SubmissionMediaController extends Controller
             abort(404);
         }
 
-        $resolved = SubmissionMedia::resolve($path);
+        $user = $request->user();
+        $canViewAllMedia = $user->isAdmin() || $user->isPair();
+        if (! $canViewAllMedia && ! $this->canViewMediaPath($user, $path)) {
+            abort(404);
+        }
+
+        $resolved = SubmissionMedia::resolve($path, $canViewAllMedia);
         if ($resolved === null) {
             if (SubmissionMedia::isImage($path)) {
                 $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="100%" height="100%">'
@@ -45,5 +54,27 @@ class SubmissionMediaController extends Controller
             null,
             ['Cache-Control' => 'private, max-age=3600']
         );
+    }
+
+    private function canViewMediaPath(User $user, string $path): bool
+    {
+        if (Media::query()->visibleTo($user)->where('path', $path)->exists()) {
+            return true;
+        }
+
+        $submissions = Submission::withoutGlobalScopes()
+            ->whereJsonContains('media_paths', $path)
+            ->where(function ($query) use ($user): void {
+                $query->where('user_id', $user->id);
+
+                if ($user->isDepartment() && $user->department_id) {
+                    $query->orWhereHas('user', function ($userQuery) use ($user): void {
+                        $userQuery->where('role', 'org')
+                            ->where('department_id', $user->department_id);
+                    });
+                }
+            });
+
+        return $submissions->exists();
     }
 }

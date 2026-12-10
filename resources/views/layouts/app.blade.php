@@ -30,6 +30,9 @@
             ['route' => $subRoute, 'match' => [$subRoute, 'dashboard.submissions', 'org.submissions', 'org.submit'], 'icon' => 'bi-folder2-open', 'label' => $isOrg ? 'My submissions' : ($isDepartment ? 'Review submissions' : 'Submission queue')],
             ['route' => $notifRoute, 'match' => [$notifRoute], 'icon' => 'bi-bell', 'label' => 'Notifications'],
         ];
+        if ($isOrg || auth()->user()->isStaffReviewer()) {
+            $workspaceItems[] = ['route' => 'staff.media-gallery', 'match' => ['staff.media-gallery'], 'icon' => 'bi-image', 'label' => 'Media gallery'];
+        }
         $adminItems = [];
         if (auth()->user()->role === 'super_admin') {
             $adminItems[] = ['route' => 'audit-logs.index', 'match' => ['audit-logs.*'], 'icon' => 'bi-journal-text', 'label' => 'Audit logs'];

@@ -8,14 +8,15 @@ use App\Support\SubmissionMedia;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Illuminate\View\View;
 use Illuminate\Validation\Rules\File;
+use Illuminate\View\View;
 
 class StaffToolsController extends Controller
 {
-    public function mediaGallery(): View
+    public function mediaGallery(Request $request): View
     {
         $assets = Media::query()
+            ->visibleTo($request->user())
             ->with(['uploader:id,name,profile_name', 'submission:id,user_id,created_at'])
             ->where('purpose', 'submission')
             ->whereNotNull('path')
