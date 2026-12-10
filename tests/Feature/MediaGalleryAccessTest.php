@@ -29,6 +29,19 @@ class MediaGalleryAccessTest extends TestCase
             ->assertSee('Media gallery');
     }
 
+    public function test_org_with_no_uploads_sees_empty_state_even_when_other_orgs_have_media(): void
+    {
+        $org = User::factory()->org()->create();
+        $otherOrg = User::factory()->org()->create();
+        $this->createSubmissionMedia($otherOrg, 'other-photo.jpg');
+
+        $this->actingAs($org)
+            ->get(route('staff.media-gallery'))
+            ->assertOk()
+            ->assertSee('No uploaded assets found.')
+            ->assertDontSee('other-photo.jpg');
+    }
+
     public function test_department_account_can_view_its_own_and_its_students_media_only(): void
     {
         $department = Department::factory()->create();

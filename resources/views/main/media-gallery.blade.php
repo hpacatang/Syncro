@@ -7,7 +7,7 @@
         <p class="text-muted mb-0">Files uploaded with submissions.</p>
     </div>
 
-    @if(empty($assets))
+    @if($assets->isEmpty())
         <div class="card syncro-card-elevated border-0 text-center py-5">
             <div class="card-body text-muted">
                 <i class="bi bi-images fs-1 d-block mb-3"></i>
