@@ -138,7 +138,7 @@
             <section class="card border-0 shadow-sm syncro-evaluate-sidebar">
                 <div class="card-header bg-white py-3">
                     <h5 class="mb-1 fw-bold">Prepare reviewed draft</h5>
-                    <p class="small text-muted mb-0">AI suggestions are drafts. Verify names, dates, and claims before saving.</p>
+                    <p class="small text-muted mb-0">Edit the copy and confirm the details in the preview before sending it to the submitter.</p>
                 </div>
                 <div class="card-body">
                     <div class="mb-3">
@@ -164,7 +164,7 @@
                         @if(! collect($configuredProviders)->contains(true))
                             <div class="form-text text-warning">No provider keys are configured. Manual editing is still available.</div>
                         @else
-                            <div class="form-text">The selected provider receives this submission's text. Review its suggestion before saving.</div>
+                            <div class="form-text">The selected AI provider receives this submission's text. Review and edit its suggestion before saving.</div>
                         @endif
                     </div>
 

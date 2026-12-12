@@ -15,13 +15,21 @@
         ->first(fn ($path) => is_string($path) && SubmissionMedia::isImage($path));
     $resolvedMedia = $imagePath ? SubmissionMedia::resolve($imagePath) : null;
     $imageUrl = $resolvedMedia ? SubmissionMedia::url($resolvedMedia['path']) : ($imagePath ? SubmissionMedia::url($imagePath) : null);
-    $pageName = config('services.meta.page_name', 'USJR');
+    $pageName = trim((string) config('services.meta.page_name', 'USJR')) ?: 'USJR';
+    $pageInitials = collect(preg_split('/\s+/', trim((string) $pageName)))
+        ->filter()
+        ->take(2)
+        ->map(fn ($word) => mb_substr($word, 0, 1))
+        ->implode('');
+    $previewLabel = $live
+        ? 'Draft preview'
+        : ($submission->workflow_status === 'posted' ? 'Published content preview' : 'Content preview');
 @endphp
 
 <section class="card border shadow-sm channel-preview" aria-label="{{ $isArticle ? 'Website article preview' : 'Facebook Page preview' }}">
     <div class="card-header bg-white d-flex justify-content-between align-items-center gap-2">
         <strong>{{ $isArticle ? 'Website article preview' : 'Facebook Page preview' }}</strong>
-        <span class="badge text-bg-light border">Preview only</span>
+        <span class="badge text-bg-light border">{{ $previewLabel }}</span>
     </div>
     <div class="card-body p-0">
         @if($isArticle)
@@ -42,10 +50,10 @@
         @else
             <div class="p-3">
                 <div class="d-flex align-items-center gap-2 mb-3">
-                    <span class="channel-preview__avatar" aria-hidden="true">SJ</span>
+                    <span class="channel-preview__avatar" aria-hidden="true">{{ $pageInitials }}</span>
                     <div class="lh-sm">
                         <div class="fw-semibold">{{ $pageName }}</div>
-                        <div class="small text-muted">Facebook Page · Preview</div>
+                        <div class="small text-muted">Facebook Page · {{ $previewLabel }}</div>
                     </div>
                 </div>
                 <div

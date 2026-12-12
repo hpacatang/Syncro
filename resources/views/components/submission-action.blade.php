@@ -93,7 +93,7 @@
             @elseif($wfStatus === 'approved')
                 <div class="alert alert-success py-2 mb-3">
                     <i class="bi bi-check-circle-fill me-1"></i>
-                    Your content has been <strong>approved</strong>. Publishing is not automated.
+                    Your approval has been recorded. The review team will handle the next publication step.
                 </div>
             @elseif($wfStatus === 'posted')
                 <div class="alert alert-primary py-2 mb-3">

@@ -33,7 +33,7 @@ enum SubmissionLifecycleStatus: string
             self::Approved        => 'Approve post',
             self::Rejected        => 'Reject post',
             self::Revised         => 'Send back for revision',
-            self::Posted          => 'Publish / schedule to Facebook',
+            self::Posted          => 'Publish or schedule on Facebook',
             default               => $this->label(),
         };
     }

@@ -120,9 +120,11 @@ class MetaPublishingTest extends TestCase
             ->get(route('dashboard.submissions.review', $submission))
             ->assertOk()
             ->assertSee('Destination: SyncroTest')
-            ->assertSee('Publish / schedule')
-            ->assertSee('one JPEG')
-            ->assertSee('multiple attachments are not implemented');
+            ->assertSee('Supports text-only posts or one JPEG, PNG, GIF, BMP, or TIFF image up to 10 MB.')
+            ->assertSee('Publish or schedule on Facebook')
+            ->assertSee('Schedule Facebook post')
+            ->assertSee('Reviewer notes')
+            ->assertDontSee('proof of concept');
     }
 
     public function test_review_page_explains_when_attachment_mix_is_not_supported_by_meta_publishing(): void
@@ -139,9 +141,8 @@ class MetaPublishingTest extends TestCase
         $this->actingAs($admin)
             ->get(route('dashboard.submissions.review', $submission))
             ->assertOk()
-            ->assertSee('text-only posts or one JPEG')
-            ->assertSee('this submission has 2 attachments')
-            ->assertDontSee('Publish / schedule');
+            ->assertSee('This post has 2 attachments, which are not supported for Facebook publishing.')
+            ->assertDontSee('data-status="posted"', false);
     }
 
     public function test_reviewer_can_schedule_an_approved_social_post_without_publishing_it_immediately(): void

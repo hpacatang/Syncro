@@ -37,33 +37,31 @@
             <p class="small text-muted mb-2">Click the button for each finished step.</p>
             @if($submission->isWebsiteArticle())
                 <div class="alert alert-info py-2 small">
-                    Website article publishing is waiting for an approved university CMS API integration.
+                    Website articles can be reviewed and approved here. Publishing them requires the university CMS integration.
                 </div>
             @elseif($submission->workflow_status === 'approved' && ! $metaConfigured)
                 <div class="alert alert-warning py-2 small" role="status">
-                    Facebook publishing is not configured. Set the Page access token and Page ID to enable publishing.
+                    Facebook publishing is unavailable because the Page connection is not configured. Contact an administrator.
                 </div>
             @elseif($submission->workflow_status === 'approved' && ! $metaMediaSupported)
                 <div class="alert alert-warning py-2 small" role="status">
-                    This post cannot be sent to Facebook yet. The current proof of concept supports text-only posts or one JPEG, PNG, GIF, BMP, or TIFF image up to 10 MB; this submission has {{ count($mediaPaths) }} attachments. Video, document, and multi-image publishing are not implemented.
+                    This post has {{ count($mediaPaths) }} {{ count($mediaPaths) === 1 ? 'attachment' : 'attachments' }}, which {{ count($mediaPaths) === 1 ? 'is' : 'are' }} not supported for Facebook publishing. Supported options are text-only posts or one JPEG, PNG, GIF, BMP, or TIFF image up to 10 MB.
                 </div>
             @elseif($submission->workflow_status === 'approved' && $submission->scheduled_post_at)
                 <div class="alert alert-primary py-2 small" role="status">
                     <i class="bi bi-calendar-event me-1"></i>
-                    Facebook publishing to <strong>{{ $metaPageName }}</strong> is scheduled for
-                    <strong><x-formatted-date :at="$submission->scheduled_post_at" format="M d, Y h:i A" /></strong>.
-                    The current proof of concept supports text or one supported image (up to 10 MB); video and multiple attachments are not implemented.
+                    Scheduled for <strong><x-formatted-date :at="$submission->scheduled_post_at" format="M d, Y h:i A" /></strong> on <strong>{{ $metaPageName }}</strong>.
                 </div>
             @elseif($submission->workflow_status === 'approved')
                 <div class="alert alert-light border py-2 small" role="status">
                     <strong>Facebook destination:</strong> {{ $metaPageName }}.
-                    The current proof of concept publishes text or one JPEG, PNG, GIF, BMP, or TIFF image up to 10 MB. Video and multiple attachments are not implemented.
+                    Supports text-only posts or one JPEG, PNG, GIF, BMP, or TIFF image up to 10 MB.
                 </div>
             @endif
             @if($submission->meta_publish_status === 'failed' && $submission->meta_publish_error)
                 <div class="alert alert-danger py-2 small" role="alert">
                     <strong>Facebook publish failed.</strong> {{ $submission->meta_publish_error }}
-                    <div class="mt-1">Correct the Meta configuration or content, then retry using Publish / schedule.</div>
+                    <div class="mt-1">Correct the Page connection or content, then try publishing again.</div>
                 </div>
             @endif
             @if($submission->meta_publish_status === 'uncertain' && $submission->meta_publish_error)
@@ -222,80 +220,76 @@
     </div>
 </div>
 
-{{-- Calendar & Date/Time Modal for Marking as Posted or Editing Published Date --}}
+{{-- Calendar and date/time modal for publishing or scheduling --}}
 <div class="modal fade" id="postingCalendarModal-{{ $submission->id }}" tabindex="-1" aria-labelledby="postingCalendarModalLabel-{{ $submission->id }}" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg" style="border-radius: 14px; overflow: hidden; border: 1.5px solid #143a22;">
-            <div class="modal-header border-0" style="background-color: #143a22; padding: 1.1rem 1.4rem;">
-                <h5 class="modal-title fw-bold text-white mb-0 d-flex align-items-center" id="postingCalendarModalLabel-{{ $submission->id }}" style="font-size: 1.2rem;">
-                    <i class="bi bi-calendar-event me-2"></i>Schedule &amp; Post Submission #{{ $submission->id }}
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold mb-0 d-flex align-items-center" id="postingCalendarModalLabel-{{ $submission->id }}">
+                    <i class="bi bi-calendar-event me-2"></i>Schedule Facebook post
                 </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body bg-white" style="padding: 1.4rem;">
+            <div class="modal-body p-4">
                 <p class="text-secondary small mb-3" id="postingModalDescription-{{ $submission->id }}">
                     Choose when the approved social media post should go live. A future time schedules Facebook publishing; choosing now sends it immediately.
                 </p>
 
-                <div class="alert alert-light border small text-muted py-2 px-3 mb-3 d-flex align-items-start gap-2" style="background-color: #f8fafc; border-radius: 8px;">
-                    <i class="bi bi-broadcast text-success fs-5 mt-0"></i>
+                <div class="alert alert-light border small mb-3 d-flex align-items-start gap-2">
+                    <i class="bi bi-facebook text-primary fs-5"></i>
                     <div>
-                        <strong class="text-dark">Destination: {{ $metaPageName }}.</strong>
-                        Syncro publishes only after approval using the configured Page access token and Page ID. Scheduled posts are sent when their time arrives.
-                        This proof of concept supports text or one JPEG, PNG, GIF, BMP, or TIFF image up to 10 MB. Video and multiple attachments are not implemented.
+                        <strong class="text-dark">Destination: {{ $metaPageName }}</strong>
+                        <div class="text-muted mt-1">Supports text-only posts or one JPEG, PNG, GIF, BMP, or TIFF image up to 10 MB.</div>
                     </div>
                 </div>
 
-                {{-- Quick helper buttons --}}
                 <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
-                    <span class="small text-muted fw-semibold me-1">Quick picks:</span>
-                    <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2 small d-inline-flex align-items-center" id="useCurrentTimeBtn-{{ $submission->id }}" style="font-size: 0.82rem;">
-                        <i class="bi bi-clock me-1"></i>Now (Current Time)
+                    <span class="small text-muted fw-semibold me-1">Set time:</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center" id="useCurrentTimeBtn-{{ $submission->id }}">
+                        <i class="bi bi-clock me-1"></i>Use current time
                     </button>
                     @if($submission->scheduled_post_at)
-                        <button type="button" class="btn btn-sm btn-outline-primary py-1 px-2 small d-inline-flex align-items-center" id="useDesiredTimeBtn-{{ $submission->id }}" style="font-size: 0.82rem;" data-desired-date="{{ \App\Support\AppTime::format($submission->scheduled_post_at, 'Y-m-d\TH:i') }}">
-                            <i class="bi bi-calendar-check me-1"></i>Desired: {{ \App\Support\AppTime::format($submission->scheduled_post_at, 'M d, h:i A') }}
+                        <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center" id="useDesiredTimeBtn-{{ $submission->id }}" data-desired-date="{{ \App\Support\AppTime::format($submission->scheduled_post_at, 'Y-m-d\TH:i') }}">
+                            <i class="bi bi-calendar-check me-1"></i>Use requested time
                         </button>
                     @endif
                 </div>
 
                 <div class="mb-3">
-                    <label for="postingDateTime-{{ $submission->id }}" class="form-label fw-bold text-dark mb-1">
-                        Publish now or schedule for <span class="text-danger">*</span>
+                    <label for="postingDateTime-{{ $submission->id }}" class="form-label fw-semibold">
+                        Publication date and time <span class="text-danger">*</span>
                     </label>
                     <input
                         type="datetime-local"
                         id="postingDateTime-{{ $submission->id }}"
-                        class="form-control form-control-lg fw-semibold"
+                        class="form-control"
                         value="{{ \App\Support\AppTime::format($submission->posted_at ?? $submission->scheduled_post_at, 'Y-m-d\TH:i', \App\Support\AppTime::now()->format('Y-m-d\TH:i')) }}"
-                        style="border: 1.5px solid #28a745; border-radius: 8px; font-size: 1.05rem;"
                         required>
-                    <div class="form-text small text-muted">
-                        Choose a future date to schedule. Choosing now publishes immediately; failed attempts remain reviewable and can be retried.
+                    <div class="form-text">
+                        Choose a future time to schedule. Choosing the current time starts publication immediately.
                     </div>
                 </div>
 
                 <div class="mb-2">
-                    <label for="postingNotes-{{ $submission->id }}" class="form-label fw-semibold text-dark small mb-1">
-                        Post Link or Reviewer Notes <span class="text-muted fw-normal">(Optional)</span>
+                    <label for="postingNotes-{{ $submission->id }}" class="form-label fw-semibold">
+                        Reviewer notes <span class="text-muted fw-normal">(optional)</span>
                     </label>
                     <input
                         type="text"
                         id="postingNotes-{{ $submission->id }}"
                         class="form-control"
-                        placeholder="e.g. Published on FB Page: https://facebook.com/..."
-                        style="border-radius: 6px; font-size: 0.92rem;"
+                        placeholder="Add context for the publication record"
                         maxlength="5000">
                 </div>
 
-                <div id="postingDateError-{{ $submission->id }}" class="alert alert-danger py-2 px-3 small mt-2 mb-0" style="display:none;"></div>
+                <div id="postingDateError-{{ $submission->id }}" class="alert alert-danger py-2 px-3 small mt-3 mb-0" style="display:none;" role="alert"></div>
             </div>
-            <div class="modal-footer border-0" style="background-color: #143a22; padding: 0.9rem 1.4rem; display: flex; justify-content: flex-end; gap: 0.75rem;">
-                <button type="button" class="btn d-inline-flex align-items-center" data-bs-dismiss="modal" style="background: transparent; border: 1.5px solid #2f6b43; color: #ffffff; border-radius: 6px; padding: 0.42rem 1.35rem; font-weight: 500;">
+            <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
                     Cancel
                 </button>
-                <button type="button" class="btn d-inline-flex align-items-center" id="postingDateConfirmBtn-{{ $submission->id }}" style="background-color: #28a745; border: none; color: #ffffff; border-radius: 6px; padding: 0.42rem 1.35rem; font-weight: 600;">
-                    <i class="bi bi-check-lg me-1"></i> Publish / Schedule
+                <button type="button" class="btn btn-primary d-inline-flex align-items-center" id="postingDateConfirmBtn-{{ $submission->id }}">
+                    <i class="bi bi-check-lg me-1"></i> Publish or schedule
                 </button>
             </div>
         </div>
@@ -531,8 +525,8 @@
         }
         if (postModalTitle) {
             postModalTitle.innerHTML = isEditingExistingPost
-                ? '<i class="bi bi-calendar-check me-2"></i>Edit Facebook Schedule #' + submissionId
-                : '<i class="bi bi-calendar-event me-2"></i>Publish or Schedule #' + submissionId;
+                ? '<i class="bi bi-calendar-check me-2"></i>Update Facebook schedule'
+                : '<i class="bi bi-calendar-event me-2"></i>Schedule Facebook post';
         }
         if (postModalDesc) {
             postModalDesc.textContent = isEditingExistingPost
@@ -542,8 +536,8 @@
         if (postConfirmBtn) {
             postConfirmBtn.disabled = false;
             postConfirmBtn.innerHTML = isEditingExistingPost
-                ? '<i class="bi bi-save me-1"></i> Save Updated Date/Time'
-                : '<i class="bi bi-check-lg me-1"></i> Publish / Schedule';
+                ? '<i class="bi bi-save me-1"></i> Save schedule'
+                : '<i class="bi bi-check-lg me-1"></i> Publish or schedule';
         }
 
         const bs = getPostingModal();
@@ -666,8 +660,8 @@
                     }
                     postConfirmBtn.disabled = false;
                     postConfirmBtn.innerHTML = isEditingExistingPost
-                        ? '<i class="bi bi-save me-1"></i> Save Updated Date/Time'
-                        : '<i class="bi bi-check-lg me-1"></i> Publish / Schedule';
+                        ? '<i class="bi bi-save me-1"></i> Save schedule'
+                        : '<i class="bi bi-check-lg me-1"></i> Publish or schedule';
                 }
             } catch (e) {
                 const err = e.message || 'Failed to save date and time.';
@@ -679,8 +673,8 @@
                 }
                 postConfirmBtn.disabled = false;
                 postConfirmBtn.innerHTML = isEditingExistingPost
-                    ? '<i class="bi bi-save me-1"></i> Save Updated Date/Time'
-                    : '<i class="bi bi-check-lg me-1"></i> Publish / Schedule';
+                    ? '<i class="bi bi-save me-1"></i> Save schedule'
+                    : '<i class="bi bi-check-lg me-1"></i> Publish or schedule';
             }
         });
     }

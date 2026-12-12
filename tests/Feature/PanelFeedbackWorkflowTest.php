@@ -90,6 +90,35 @@ class PanelFeedbackWorkflowTest extends TestCase
         $this->assertNotSame('rejected', $submission->fresh()->workflow_status);
     }
 
+    public function test_org_approval_confirms_the_next_publication_step_for_each_content_type(): void
+    {
+        $student = User::factory()->org()->create();
+        $socialPost = Submission::factory()->awaitingOrgApproval()->create([
+            'user_id' => $student->id,
+            'submission_type' => Submission::TYPE_SOCIAL_MEDIA,
+        ]);
+        $article = Submission::factory()->awaitingOrgApproval()->create([
+            'user_id' => $student->id,
+            'submission_type' => Submission::TYPE_WEBSITE_ARTICLE,
+        ]);
+
+        $this->actingAs($student)
+            ->postJson('/api/submissions/'.$socialPost->id.'/org-review/approve', [])
+            ->assertOk()
+            ->assertJsonPath(
+                'message',
+                'Your approval has been recorded. The review team can now schedule or publish this post to the Facebook Page.'
+            );
+
+        $this->actingAs($student)
+            ->postJson('/api/submissions/'.$article->id.'/org-review/approve', [])
+            ->assertOk()
+            ->assertJsonPath(
+                'message',
+                'Your approval has been recorded. Website publishing is not available in Syncro yet; the review team will coordinate next steps.'
+            );
+    }
+
     public function test_department_evaluate_page_shows_reject_inline_beside_save(): void
     {
         $dept = $this->department('School of Engineering');

@@ -604,7 +604,9 @@ class SubmissionController extends Controller
 
             return response()->json([
                 'success' => true,
-                'message' => 'Content approved. Publishing is not automated.',
+                'message' => $submission->isWebsiteArticle()
+                    ? 'Your approval has been recorded. Website publishing is not available in Syncro yet; the review team will coordinate next steps.'
+                    : 'Your approval has been recorded. The review team can now schedule or publish this post to the Facebook Page.',
                 'data' => [
                     'submission_id' => $submission->id,
                     'workflow_status' => 'approved',

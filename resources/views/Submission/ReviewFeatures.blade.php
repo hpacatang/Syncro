@@ -144,7 +144,7 @@
                         @endif
                         <p class="mb-0" style="white-space: pre-line">{{ $submission->enhanced_caption }}</p>
                     @else
-                        <p class="text-muted mb-0">No review draft yet.</p>
+                        <p class="text-muted mb-0">The review team has not provided an updated draft yet.</p>
                     @endif
                 </div>
             </div>

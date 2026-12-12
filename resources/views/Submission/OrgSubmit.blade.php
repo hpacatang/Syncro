@@ -40,7 +40,7 @@
                                     </label>
                                 </div>
                             </div>
-                            <small class="text-muted d-block mt-2">This submits content for review only. Publishing integrations are not enabled.</small>
+                            <small class="text-muted d-block mt-2">Submissions are reviewed before publication. Approved social posts can be scheduled for the university Facebook Page; website articles require the university CMS.</small>
                         </fieldset>
 
                         <div class="mb-4">
@@ -135,7 +135,7 @@
 
                         <div class="mb-4">
                             <label for="scheduled_post_at" class="form-label fw-bold">
-                                <i class="fas fa-calendar-alt text-primary"></i> Desired Posting Date &amp; Time (Optional)
+                                <i class="fas fa-calendar-alt text-primary"></i> Preferred Publication Date &amp; Time (Optional)
                             </label>
                             <input 
                                 type="datetime-local" 
@@ -144,7 +144,7 @@
                                 class="form-control"
                                 min="{{ \App\Support\AppTime::now()->format('Y-m-d\TH:i') }}">
                             <small class="text-muted d-block mt-2">
-                                <i class="fas fa-info-circle"></i> When would you like this post to be published once approved? Leave blank to publish immediately.
+                                <i class="fas fa-info-circle"></i> Share your preferred time with the review team. This is a request, not a confirmed schedule.
                             </small>
                         </div>
 

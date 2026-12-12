@@ -320,6 +320,7 @@
                 
                 <div class="border-top pt-4">
                     <h6 class="fw-bold mb-3">Your Decision</h6>
+                    <div id="reviewDecisionMessage" class="alert d-none" role="status" aria-live="polite"></div>
                     <div class="mb-3">
                         <input type="radio" id="approveRadio" name="decision" value="approve" checked>
                         <label for="approveRadio" class="form-label mb-3">
@@ -599,18 +600,24 @@ async function submitApproval() {
         });
 
         const data = await response.json();
+        const status = document.getElementById('reviewDecisionMessage');
 
         if (data.success) {
-            alert('Content approved and returned to the review workflow. Publishing is not automated.');
-            location.reload();
+            status.className = 'alert alert-success';
+            status.textContent = data.message || 'Your approval has been recorded.';
+            btn.disabled = true;
+            setTimeout(() => location.reload(), 1200);
         } else {
-            alert('Error: ' + data.message);
+            status.className = 'alert alert-danger';
+            status.textContent = data.message || 'Unable to record your decision. Please try again.';
             btn.disabled = false;
             btn.innerHTML = '<i class="fas fa-check"></i> Approve & Proceed';
         }
     } catch (error) {
         console.error('Error:', error);
-        alert('Error approving caption: ' + error.message);
+        const status = document.getElementById('reviewDecisionMessage');
+        status.className = 'alert alert-danger';
+        status.textContent = 'Unable to record your decision. ' + error.message;
         btn.disabled = false;
         btn.innerHTML = '<i class="fas fa-check"></i> Approve & Proceed';
     }
