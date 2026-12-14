@@ -16,6 +16,7 @@ class AccountRequestTest extends TestCase
     public function test_public_registration_creates_a_pending_account_that_cannot_sign_in(): void
     {
         Storage::fake('local');
+        config(['filesystems.disks.supabase.key' => null]);
         $department = $this->createDepartment();
 
         $this->post(route('store'), [
@@ -33,6 +34,8 @@ class AccountRequestTest extends TestCase
         $this->assertSame('pending', $user->account_status);
         $this->assertSame('org', $user->role);
         $this->assertSame('Engineering Student Council', $user->profile_name);
+        $this->assertSame('local', $user->verification_document_disk);
+        $this->assertStringStartsWith('registration/', $user->verification_document_path);
         Storage::disk('local')->assertExists($user->verification_document_path);
 
         $this->post(route('authenticate'), [
@@ -42,6 +45,33 @@ class AccountRequestTest extends TestCase
             ->assertSessionHasErrors('name');
 
         $this->assertGuest();
+    }
+
+    public function test_registration_stores_verification_image_in_supabase_registration_folder(): void
+    {
+        Storage::fake('supabase');
+        config(['filesystems.disks.supabase.key' => 'test-storage-key']);
+        $department = $this->createDepartment();
+
+        $this->post(route('store'), [
+            'name' => 'supabase-student',
+            'profile_name' => 'Student Organization',
+            'email' => 'supabase-student@example.test',
+            'department_id' => $department->id,
+            'verification_document' => UploadedFile::fake()->image('study-load.png'),
+            'password' => 'password123',
+            'password2' => 'password123',
+        ])->assertRedirect(route('login'));
+
+        $user = User::where('name', 'supabase-student')->firstOrFail();
+        $this->assertSame('supabase', $user->verification_document_disk);
+        $this->assertStringStartsWith('registration/', $user->verification_document_path);
+        Storage::disk('supabase')->assertExists($user->verification_document_path);
+
+        $this->actingAs(User::factory()->admin()->create())
+            ->get(route('account-requests.verification-document', $user))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png');
     }
 
     public function test_admin_can_approve_a_pending_request_and_the_user_can_sign_in(): void
@@ -112,7 +142,11 @@ class AccountRequestTest extends TestCase
         $this->actingAs($admin)
             ->get(route('account-requests.index'))
             ->assertOk()
-            ->assertSee(route('account-requests.verification-document', $pending), false);
+            ->assertSee(route('account-requests.verification-document', $pending), false)
+            ->assertSee('Preview image')
+            ->assertSee('id="verificationPreviewModal"', false)
+            ->assertSee('data-verification-url', false)
+            ->assertDontSee('src="'.route('account-requests.verification-document', $pending).'"', false);
 
         $this->actingAs($admin)
             ->get(route('account-requests.verification-document', $pending))

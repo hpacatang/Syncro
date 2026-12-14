@@ -399,7 +399,7 @@
                         onblur="document.querySelector('.password-requirements').classList.remove('show')"
                         required>
                     <div class="password-requirements">
-                        <i class="fas fa-info-circle"></i> At least 6 characters
+                        <i class="fas fa-info-circle"></i> At least 8 characters
                     </div>
                     @error('password')
                         <div class="error-message">
