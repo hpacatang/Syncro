@@ -6,6 +6,9 @@ use Illuminate\Http\Request;
 use App\Models\Department;
 use App\Models\User;
 use app\Services\AuditLogService;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 class DepartmentController extends Controller
 {
     public function index(Request $request){
@@ -30,11 +33,27 @@ class DepartmentController extends Controller
         $validated = $request->validate([
             'department_name' => 'required|string|max:255|unique:departments,department_name',
             'department_short_name' => 'nullable|string|max:50|unique:departments,department_short_name',
+            'name' => ['required', 'string', 'min:3', 'max:100', Rule::unique('users', 'name')],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')],
+            'password' => 'required|string|min:8|confirmed',
         ]);
 
-        $department = Department::create($validated);
+        DB::transaction(function () use ($validated): void {
+            $department = Department::create([
+                'department_name' => $validated['department_name'],
+                'department_short_name' => $validated['department_short_name'] ?? null,
+            ]);
 
-        // AuditLogService::logDepartmentCreation($department);
+            User::create([
+                'name' => $validated['name'],
+                'profile_name' => $department->department_name,
+                'email' => $validated['email'],
+                'password' => Hash::make($validated['password']),
+                'role' => 'department',
+                'account_status' => 'approved',
+                'department_id' => $department->id,
+            ]);
+        });
 
         return redirect()->route('departments.index')->with('success', 'Department created successfully!');
     }

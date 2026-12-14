@@ -273,13 +273,13 @@
             </div>
 
             <!-- Register Form -->
-            <form method="POST" action="/store" class="auth-form">
+            <form method="POST" action="{{ route('store') }}" class="auth-form" enctype="multipart/form-data">
                 @csrf
 
-                <!-- Display name -->
+                <!-- Organization or display name -->
                 <div class="form-group">
                     <label for="profile_name" class="form-label">
-                        <i class="fas fa-id-badge"></i> Your name
+                        <i class="fas fa-id-badge"></i> Organization / display name
                     </label>
                     <input
                         id="profile_name"
@@ -287,9 +287,29 @@
                         class="form-control @error('profile_name') is-invalid @enderror"
                         name="profile_name"
                         value="{{ old('profile_name') }}"
-                        placeholder="Your full name"
+                        placeholder="Organization, student group, or preferred display name"
                         required>
+                    <small class="form-text text-muted">This is shown in Syncro and can be your organization or group name.</small>
                     @error('profile_name')
+                        <div class="error-message">
+                            <i class="fas fa-exclamation-circle"></i> {{ $message }}
+                        </div>
+                    @enderror
+                </div>
+
+                <div class="form-group">
+                    <label for="verification_document" class="form-label">
+                        <i class="fas fa-file-image"></i> Proof of school affiliation
+                    </label>
+                    <input
+                        id="verification_document"
+                        type="file"
+                        class="form-control @error('verification_document') is-invalid @enderror"
+                        name="verification_document"
+                        accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                        required>
+                    <small class="form-text text-muted">Upload a current study load or other school document showing your affiliation. JPG, PNG, or WebP; maximum 5 MB. Only administrators reviewing your request can view it.</small>
+                    @error('verification_document')
                         <div class="error-message">
                             <i class="fas fa-exclamation-circle"></i> {{ $message }}
                         </div>

@@ -90,6 +90,35 @@ class PanelFeedbackWorkflowTest extends TestCase
         $this->assertNotSame('rejected', $submission->fresh()->workflow_status);
     }
 
+    public function test_org_approval_confirms_the_next_publication_step_for_each_content_type(): void
+    {
+        $student = User::factory()->org()->create();
+        $socialPost = Submission::factory()->awaitingOrgApproval()->create([
+            'user_id' => $student->id,
+            'submission_type' => Submission::TYPE_SOCIAL_MEDIA,
+        ]);
+        $article = Submission::factory()->awaitingOrgApproval()->create([
+            'user_id' => $student->id,
+            'submission_type' => Submission::TYPE_WEBSITE_ARTICLE,
+        ]);
+
+        $this->actingAs($student)
+            ->postJson('/api/submissions/'.$socialPost->id.'/org-review/approve', [])
+            ->assertOk()
+            ->assertJsonPath(
+                'message',
+                'Your approval has been recorded. The review team can now schedule or publish this post to the Facebook Page.'
+            );
+
+        $this->actingAs($student)
+            ->postJson('/api/submissions/'.$article->id.'/org-review/approve', [])
+            ->assertOk()
+            ->assertJsonPath(
+                'message',
+                'Your approval has been recorded. Website publishing is not available in Syncro yet; the review team will coordinate next steps.'
+            );
+    }
+
     public function test_department_evaluate_page_shows_reject_inline_beside_save(): void
     {
         $dept = $this->department('School of Engineering');
@@ -194,6 +223,101 @@ class PanelFeedbackWorkflowTest extends TestCase
             ->assertOk()
             ->assertSee('Original caption kept visible after rejection')
             ->assertDontSee('New Submission')
+            ->assertDontSee('orgSubmitBtn', false);
+    }
+
+    public function test_published_and_posted_submission_cannot_be_undone_by_any_endpoint(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $pair = User::factory()->pair()->create();
+        $student = User::factory()->org()->create();
+        $submission = Submission::factory()->create([
+            'user_id' => $student->id,
+            'workflow_status' => 'posted',
+            'status' => 'approved',
+            'posted_at' => now()->subDay(),
+        ]);
+
+        foreach (['approved', 'revised', 'under_peer_review', 'rejected', 'submitted'] as $status) {
+            $this->actingAs($admin)
+                ->postJson('/api/submissions/'.$submission->id.'/transition', ['status' => $status])
+                ->assertStatus(422)
+                ->assertJsonFragment([
+                    'message' => 'This submission has been published and posted. It is view only and cannot be undone.',
+                ]);
+        }
+
+        $this->actingAs($pair)
+            ->postJson('/api/submissions/'.$submission->id.'/save-manual-caption', [
+                'manual_caption' => 'Trying to edit a posted submission.',
+            ])
+            ->assertStatus(422)
+            ->assertJsonFragment([
+                'message' => 'This submission has been published and posted. It is view only and cannot be undone.',
+            ]);
+
+        $this->actingAs($admin)
+            ->putJson('/api/submissions/'.$submission->id.'/approve')
+            ->assertStatus(422);
+
+        $this->actingAs($student)
+            ->postJson('/api/submissions/'.$submission->id.'/org-review/approve', [])
+            ->assertStatus(422);
+
+        $this->actingAs($student)
+            ->postJson('/api/submissions/'.$submission->id.'/org-review/reject', [
+                'notes' => 'Requesting revisions on a posted one.',
+                'action' => 'revision',
+            ])
+            ->assertStatus(422);
+
+        $this->actingAs($admin)
+            ->deleteJson('/api/submissions/'.$submission->id)
+            ->assertStatus(422);
+
+        $this->assertSame('posted', $submission->fresh()->workflow_status);
+    }
+
+    public function test_published_and_posted_submission_is_view_only_with_no_action_buttons(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $pair = User::factory()->pair()->create();
+        $student = User::factory()->org()->create();
+        $submission = Submission::factory()->create([
+            'user_id' => $student->id,
+            'review_department_id' => null,
+            'original_caption' => 'Original caption of published content',
+            'workflow_status' => 'posted',
+            'status' => 'approved',
+            'posted_at' => now()->subHour(),
+        ]);
+
+        foreach ([$admin, $pair] as $staff) {
+            $this->actingAs($staff)
+                ->get(route('dashboard.submissions.evaluate', $submission))
+                ->assertRedirect(route('dashboard.submissions.review', $submission));
+
+            $this->actingAs($staff)
+                ->get(route('dashboard.submissions.review', $submission))
+                ->assertOk()
+                ->assertSee('Original caption of published content')
+                ->assertSee('view only')
+                ->assertDontSee('id="lifecycleSteps-'.$submission->id.'"', false)
+                ->assertDontSee('Evaluate &amp; edit', false)
+                ->assertDontSee('Enhance Caption');
+
+            $this->actingAs($staff)
+                ->get(route('dashboard.submissions'))
+                ->assertOk()
+                ->assertDontSee(route('dashboard.submissions.evaluate', $submission), false)
+                ->assertSee('View');
+        }
+
+        $this->actingAs($student)
+            ->get(route('org.submissions.review', $submission))
+            ->assertOk()
+            ->assertSee('Original caption of published content')
+            ->assertSee('view only and cannot be undone')
             ->assertDontSee('orgSubmitBtn', false);
     }
 }

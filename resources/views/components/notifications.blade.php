@@ -26,7 +26,9 @@
             </li>
             <li class="p-0 border-0">
                 <div id="syncroNotifList">
-                    <div class="text-center text-muted small py-3">Loading…</div>
+                    <div class="syncro-notif-skeleton p-3" aria-hidden="true">
+                        <span></span><span></span><span></span>
+                    </div>
                 </div>
             </li>
             <li class="border-top"><a class="dropdown-item text-center small" href="{{ $notifListRoute }}">View all</a></li>
@@ -46,6 +48,8 @@
                     const markAll = document.getElementById('syncroNotifMarkAll');
                     const toggle = document.getElementById('syncroNotifToggle');
                     const readBase = @json(url('/notifications'));
+                    let recentItems = null;
+                    let recentLoadedAt = 0;
 
                     function setBadge(count) {
                         if (!badge) return;
@@ -81,18 +85,31 @@
                             const unread = !n.read;
                             const cls = unread ? 'syncro-notif-item--unread' : '';
                             const href = n.url || '#';
-                            return '<a class="dropdown-item small ' + cls + '" href="' + href + '" data-notif-id="' + n.id + '">' +
-                                '<div class="fw-semibold">' + escapeHtml(n.title) + '</div>' +
+                            const orgBadge = n.from
+                                ? '<div class="mb-1"><span class="badge bg-primary-subtle text-primary border border-primary-subtle me-1"><i class="bi bi-building me-1"></i>' + escapeHtml(n.from) + '</span>' +
+                                  (n.submitted_at || n.created_at_formatted ? '<span class="badge bg-light text-secondary border"><i class="bi bi-clock me-1"></i>' + escapeHtml(n.submitted_at || n.created_at_formatted) + '</span>' : '') +
+                                  '</div>'
+                                : '';
+                            return '<a class="dropdown-item small py-2 border-bottom ' + cls + '" href="' + href + '" data-notif-id="' + n.id + '">' +
+                                '<div class="fw-semibold text-primary">' + escapeHtml(n.title) + '</div>' +
+                                orgBadge +
                                 '<div class="text-muted text-truncate" style="max-width:280px">' + escapeHtml(n.message) + '</div>' +
                                 '</a>';
                         }).join('');
                     }
 
                     async function loadRecent() {
+                        if (recentItems && Date.now() - recentLoadedAt < 30000) {
+                            renderList(recentItems);
+                            return;
+                        }
+
                         try {
                             const r = await fetch(@json(route('notifications.recent')), { credentials: 'same-origin' });
                             const j = await r.json();
-                            renderList(j.notifications || []);
+                            recentItems = j.notifications || [];
+                            recentLoadedAt = Date.now();
+                            renderList(recentItems);
                         } catch (e) {
                             if (list) list.innerHTML = '<div class="text-danger small px-3 py-2">Could not load</div>';
                         }
@@ -134,7 +151,14 @@
                                     headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' }
                                 });
                                 setBadge(0);
-                                await loadRecent();
+                                if (recentItems) {
+                                    recentItems = recentItems.map(function (item) {
+                                        return Object.assign({}, item, { read: true });
+                                    });
+                                    renderList(recentItems);
+                                } else {
+                                    await loadRecent();
+                                }
                             } catch (err) {  }
                         });
                     }

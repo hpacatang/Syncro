@@ -7,6 +7,7 @@ use App\Models\Scopes\OrgOwnedSubmissionScope;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Cache;
 
 class Submission extends Model
 {
@@ -20,13 +21,18 @@ class Submission extends Model
 
     protected $fillable = [
         'user_id', 'review_department_id', 'submission_type', 'article_title', 'enhanced_title',
-        'original_caption', 'enhanced_caption', 'links', 'media_paths', 'status',
-        'enhanced_by', 'enhanced_at', 'workflow_status', 'org_review_notes', 'pair_feedback'
+        'original_caption', 'enhanced_caption', 'links', 'media_paths', 'scheduled_post_at', 'posted_at', 'status',
+        'enhanced_by', 'enhanced_at', 'workflow_status', 'org_review_notes', 'pair_feedback',
+        'meta_publish_status', 'meta_post_id', 'meta_post_url', 'meta_publish_error',
+        'meta_publish_attempts', 'meta_publish_attempted_at',
     ];
 
     protected $casts = [
         'links' => 'array',
         'media_paths' => 'array',
+        'scheduled_post_at' => 'datetime',
+        'posted_at' => 'datetime',
+        'meta_publish_attempted_at' => 'datetime',
         'enhanced_at' => 'datetime',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
@@ -41,6 +47,15 @@ class Submission extends Model
             $submission->created_at ??= $now;
             $submission->updated_at ??= $now;
         });
+
+        static::saved(fn () => self::invalidateDashboardStats());
+        static::deleted(fn () => self::invalidateDashboardStats());
+    }
+
+    private static function invalidateDashboardStats(): void
+    {
+        Cache::add('dashboard-stats-version', 1, now()->addYears(5));
+        Cache::increment('dashboard-stats-version');
     }
 
     public function user()
@@ -88,5 +103,34 @@ class Submission extends Model
     public function lifecycle(): SubmissionLifecycleStatus
     {
         return SubmissionLifecycleStatus::fromLegacy($this->workflow_status);
+    }
+
+    public function publicationDateTime(): ?\Carbon\Carbon
+    {
+        return $this->posted_at ?? $this->scheduled_post_at;
+    }
+
+    public function isPublicationTimeReached(): bool
+    {
+        $dt = $this->publicationDateTime();
+        if (! $dt) {
+            return false;
+        }
+
+        return ! $dt->isFuture();
+    }
+
+    public function canEditPublicationSchedule(): bool
+    {
+        if (in_array($this->workflow_status, ['rejected', 'posted'], true)) {
+            return false;
+        }
+
+        $dt = $this->publicationDateTime();
+        if (! $dt) {
+            return true;
+        }
+
+        return $dt->isFuture();
     }
 }

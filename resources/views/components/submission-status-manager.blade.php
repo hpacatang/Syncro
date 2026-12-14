@@ -2,13 +2,24 @@
 
 @php
     use App\Services\SubmissionLifecycleService;
+    use App\Support\SubmissionMedia;
 
     $isStaff  = auth()->user()->isStaffReviewer();
     $isPair   = auth()->user()->isPair();
     $allowed  = $isStaff ? app(SubmissionLifecycleService::class)->allowedTransitions($submission, auth()->user()) : [];
+    $metaConfigured = filled(config('services.meta.access_token')) && filled(config('services.meta.page_id'));
+    $metaPageName = trim((string) config('services.meta.page_name', 'Facebook Page')) ?: 'Facebook Page';
+    $mediaPaths = array_values(array_filter(
+        is_array($submission->media_paths) ? $submission->media_paths : [],
+        fn ($path) => is_string($path) && trim($path) !== ''
+    ));
+    $metaMediaSupported = $mediaPaths === []
+        || (count($mediaPaths) === 1 && SubmissionMedia::isMetaPublishableImage($mediaPaths[0]));
 
     // Separate into ordered groups for consistent button layout
-    $primaryActions = array_filter($allowed, fn($s) => in_array($s->value, ['approved', 'posted', 'under_peer_review', 'dept_approved'], true));
+    $primaryActions = array_filter($allowed, fn($s) => in_array($s->value, ['approved', 'posted', 'under_peer_review', 'dept_approved'], true)
+        && ! ($submission->isWebsiteArticle() && $s->value === 'posted')
+        && ! ($s->value === 'posted' && (! $metaConfigured || ! $metaMediaSupported)));
     $revisionAction = array_filter($allowed, fn($s) => $s->value === 'revised');
     $rejectAction   = array_filter($allowed, fn($s) => $s->value === 'rejected');
 @endphp
@@ -24,6 +35,41 @@
 
         @if($isStaff && count($allowed) > 0)
             <p class="small text-muted mb-2">Click the button for each finished step.</p>
+            @if($submission->isWebsiteArticle())
+                <div class="alert alert-info py-2 small">
+                    Website articles can be reviewed and approved here. Publishing them requires the university CMS integration.
+                </div>
+            @elseif($submission->workflow_status === 'approved' && ! $metaConfigured)
+                <div class="alert alert-warning py-2 small" role="status">
+                    Facebook publishing is unavailable because the Page connection is not configured. Contact an administrator.
+                </div>
+            @elseif($submission->workflow_status === 'approved' && ! $metaMediaSupported)
+                <div class="alert alert-warning py-2 small" role="status">
+                    This post has {{ count($mediaPaths) }} {{ count($mediaPaths) === 1 ? 'attachment' : 'attachments' }}, which {{ count($mediaPaths) === 1 ? 'is' : 'are' }} not supported for Facebook publishing. Supported options are text-only posts or one JPEG, PNG, GIF, BMP, or TIFF image up to 10 MB.
+                </div>
+            @elseif($submission->workflow_status === 'approved' && $submission->scheduled_post_at)
+                <div class="alert alert-primary py-2 small" role="status">
+                    <i class="bi bi-calendar-event me-1"></i>
+                    Scheduled for <strong><x-formatted-date :at="$submission->scheduled_post_at" format="M d, Y h:i A" /></strong> on <strong>{{ $metaPageName }}</strong>.
+                </div>
+            @elseif($submission->workflow_status === 'approved')
+                <div class="alert alert-light border py-2 small" role="status">
+                    <strong>Facebook destination:</strong> {{ $metaPageName }}.
+                    Supports text-only posts or one JPEG, PNG, GIF, BMP, or TIFF image up to 10 MB.
+                </div>
+            @endif
+            @if($submission->meta_publish_status === 'failed' && $submission->meta_publish_error)
+                <div class="alert alert-danger py-2 small" role="alert">
+                    <strong>Facebook publish failed.</strong> {{ $submission->meta_publish_error }}
+                    <div class="mt-1">Correct the Page connection or content, then try publishing again.</div>
+                </div>
+            @endif
+            @if($submission->meta_publish_status === 'uncertain' && $submission->meta_publish_error)
+                <div class="alert alert-warning py-2 small" role="alert">
+                    <strong>Facebook publish result is unconfirmed.</strong> {{ $submission->meta_publish_error }}
+                    <div class="mt-1">Check the Page before manually retrying; an automatic retry is intentionally disabled.</div>
+                </div>
+            @endif
             <div class="d-flex align-items-center flex-wrap gap-2 mb-2" id="lifecycleSteps-{{ $submission->id }}">
 
                 {{-- Primary actions: Approve, Post, Start Review, Dept Approve --}}
@@ -75,6 +121,54 @@
 
             </div>
             <div id="lifecycleMessage-{{ $submission->id }}" class="small"></div>
+        @elseif($submission->workflow_status === 'posted')
+            @php
+                $postedDateTime = $submission->publicationDateTime() ?? $submission->posted_at ?? $submission->updated_at;
+            @endphp
+            <div class="p-3 bg-light rounded border border-success border-opacity-25 mb-2">
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                    <div>
+                        <div class="fw-bold text-success mb-1 d-flex align-items-center">
+                            <i class="bi bi-check-circle-fill me-2 fs-5"></i> Published &amp; Posted
+                        </div>
+                        <div class="small text-muted d-flex align-items-center flex-wrap">
+                            <span class="me-1">Date &amp; Time:</span>
+                            @if($postedDateTime)
+                                <span id="displayedPostedAt-{{ $submission->id }}" class="text-dark fw-semibold d-inline-flex align-items-center">
+                                    <i class="bi bi-calendar-check me-1 text-success"></i><x-formatted-date :at="$postedDateTime" format="M d, Y \a\t h:i A" />
+                                </span>
+                            @else
+                                <span id="displayedPostedAt-{{ $submission->id }}" class="text-muted ms-1">Recorded</span>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-2 border-top d-flex align-items-center justify-content-between flex-wrap gap-2">
+                    <span class="badge bg-secondary py-1 px-2 d-inline-flex align-items-center">
+                        <i class="bi bi-lock-fill me-1"></i> Published &amp; Locked
+                    </span>
+                    <span class="small text-muted fst-italic">
+                        Post is live, view only, and cannot be undone.
+                    </span>
+                </div>
+
+                @if($submission->meta_post_url)
+                    <a class="btn btn-sm btn-outline-primary mt-2" href="{{ $submission->meta_post_url }}" target="_blank" rel="noopener noreferrer">
+                        <i class="bi bi-box-arrow-up-right me-1"></i> View Facebook post
+                    </a>
+                @endif
+            </div>
+            <p class="small text-muted mb-0">
+                <i class="bi bi-lock-fill me-1"></i> Once published and posted, this submission is view only and cannot be undone.
+            </p>
+            @if($submission->meta_publish_status === 'uncertain' && $submission->meta_publish_error)
+                <div class="alert alert-warning py-2 small mt-2 mb-0" role="status">
+                    <strong>{{ $submission->isWebsiteArticle() ? 'Publication status is unverified.' : 'Facebook publication is unverified.' }}</strong>
+                    {{ $submission->meta_publish_error }}
+                </div>
+            @endif
+            <div id="lifecycleMessage-{{ $submission->id }}" class="small"></div>
         @elseif($submission->workflow_status === 'rejected')
             <p class="small text-muted mb-0">
                 <i class="bi bi-lock-fill me-1"></i> This submission was rejected. A rejection is final &mdash; this record is view only.
@@ -120,6 +214,82 @@
                 </button>
                 <button type="button" class="btn" id="lifecycleConfirmBtn-{{ $submission->id }}" style="background-color: #dc3545; border: none; color: #ffffff; border-radius: 6px; padding: 0.42rem 1.35rem; font-weight: 500;">
                     Confirm Rejection
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{-- Calendar and date/time modal for publishing or scheduling --}}
+<div class="modal fade" id="postingCalendarModal-{{ $submission->id }}" tabindex="-1" aria-labelledby="postingCalendarModalLabel-{{ $submission->id }}" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold mb-0 d-flex align-items-center" id="postingCalendarModalLabel-{{ $submission->id }}">
+                    <i class="bi bi-calendar-event me-2"></i>Schedule Facebook post
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <p class="text-secondary small mb-3" id="postingModalDescription-{{ $submission->id }}">
+                    Choose when the approved social media post should go live. A future time schedules Facebook publishing; choosing now sends it immediately.
+                </p>
+
+                <div class="alert alert-light border small mb-3 d-flex align-items-start gap-2">
+                    <i class="bi bi-facebook text-primary fs-5"></i>
+                    <div>
+                        <strong class="text-dark">Destination: {{ $metaPageName }}</strong>
+                        <div class="text-muted mt-1">Supports text-only posts or one JPEG, PNG, GIF, BMP, or TIFF image up to 10 MB.</div>
+                    </div>
+                </div>
+
+                <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+                    <span class="small text-muted fw-semibold me-1">Set time:</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center" id="useCurrentTimeBtn-{{ $submission->id }}">
+                        <i class="bi bi-clock me-1"></i>Use current time
+                    </button>
+                    @if($submission->scheduled_post_at)
+                        <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center" id="useDesiredTimeBtn-{{ $submission->id }}" data-desired-date="{{ \App\Support\AppTime::format($submission->scheduled_post_at, 'Y-m-d\TH:i') }}">
+                            <i class="bi bi-calendar-check me-1"></i>Use requested time
+                        </button>
+                    @endif
+                </div>
+
+                <div class="mb-3">
+                    <label for="postingDateTime-{{ $submission->id }}" class="form-label fw-semibold">
+                        Publication date and time <span class="text-danger">*</span>
+                    </label>
+                    <input
+                        type="datetime-local"
+                        id="postingDateTime-{{ $submission->id }}"
+                        class="form-control"
+                        value="{{ \App\Support\AppTime::format($submission->posted_at ?? $submission->scheduled_post_at, 'Y-m-d\TH:i', \App\Support\AppTime::now()->format('Y-m-d\TH:i')) }}"
+                        required>
+                    <div class="form-text">
+                        Choose a future time to schedule. Choosing the current time starts publication immediately.
+                    </div>
+                </div>
+
+                <div class="mb-2">
+                    <label for="postingNotes-{{ $submission->id }}" class="form-label fw-semibold">
+                        Reviewer notes <span class="text-muted fw-normal">(optional)</span>
+                    </label>
+                    <input
+                        type="text"
+                        id="postingNotes-{{ $submission->id }}"
+                        class="form-control"
+                        placeholder="Add context for the publication record"
+                        maxlength="5000">
+                </div>
+
+                <div id="postingDateError-{{ $submission->id }}" class="alert alert-danger py-2 px-3 small mt-3 mb-0" style="display:none;" role="alert"></div>
+            </div>
+            <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                    Cancel
+                </button>
+                <button type="button" class="btn btn-primary d-inline-flex align-items-center" id="postingDateConfirmBtn-{{ $submission->id }}">
+                    <i class="bi bi-check-lg me-1"></i> Publish or schedule
                 </button>
             </div>
         </div>
@@ -309,11 +479,216 @@
         }
     }
 
+    // --- Posting Calendar / Date & Time Modal Handlers ---
+    const postModalEl     = document.getElementById('postingCalendarModal-' + submissionId);
+    const postDateInput   = document.getElementById('postingDateTime-' + submissionId);
+    const postNotesInput  = document.getElementById('postingNotes-' + submissionId);
+    const postConfirmBtn  = document.getElementById('postingDateConfirmBtn-' + submissionId);
+    const postModalTitle  = document.getElementById('postingCalendarModalLabel-' + submissionId);
+    const postModalDesc   = document.getElementById('postingModalDescription-' + submissionId);
+    const postDateError   = document.getElementById('postingDateError-' + submissionId);
+    const useCurrentBtn   = document.getElementById('useCurrentTimeBtn-' + submissionId);
+    const useDesiredBtn   = document.getElementById('useDesiredTimeBtn-' + submissionId);
+    const editPostedBtn   = document.getElementById('editPostedDateBtn-' + submissionId);
+
+    let isEditingExistingPost = false;
+
+    function getPostingModal() {
+        if (!postModalEl) return null;
+        if (typeof bootstrap !== 'undefined' && bootstrap && bootstrap.Modal) {
+            try { return bootstrap.Modal.getOrCreateInstance(postModalEl); } catch (e) {}
+        }
+        return null;
+    }
+
+    function hidePostingModal() {
+        const bs = getPostingModal();
+        if (bs) {
+            try { bs.hide(); } catch (e) {}
+        }
+        if (postModalEl) {
+            postModalEl.classList.remove('show');
+            postModalEl.style.display = 'none';
+            postModalEl.setAttribute('aria-hidden', 'true');
+            postModalEl.removeAttribute('aria-modal');
+        }
+        document.body.classList.remove('modal-open');
+        const backdrop = document.getElementById('postingBackdrop-' + submissionId);
+        if (backdrop) backdrop.remove();
+    }
+
+    function showPostingModal(isEdit) {
+        isEditingExistingPost = !!isEdit;
+        if (postDateError) {
+            postDateError.style.display = 'none';
+            postDateError.textContent = '';
+        }
+        if (postModalTitle) {
+            postModalTitle.innerHTML = isEditingExistingPost
+                ? '<i class="bi bi-calendar-check me-2"></i>Update Facebook schedule'
+                : '<i class="bi bi-calendar-event me-2"></i>Schedule Facebook post';
+        }
+        if (postModalDesc) {
+            postModalDesc.textContent = isEditingExistingPost
+                ? 'Choose a new future Facebook publishing time or select now to publish immediately.'
+                : 'Choose a future time to schedule Facebook publishing, or choose now to publish this approved social post immediately.';
+        }
+        if (postConfirmBtn) {
+            postConfirmBtn.disabled = false;
+            postConfirmBtn.innerHTML = isEditingExistingPost
+                ? '<i class="bi bi-save me-1"></i> Save schedule'
+                : '<i class="bi bi-check-lg me-1"></i> Publish or schedule';
+        }
+
+        const bs = getPostingModal();
+        if (bs) {
+            bs.show();
+            return;
+        }
+
+        if (postModalEl) {
+            postModalEl.classList.add('show');
+            postModalEl.style.display = 'block';
+            postModalEl.removeAttribute('aria-hidden');
+            postModalEl.setAttribute('aria-modal', 'true');
+            document.body.classList.add('modal-open');
+            let backdrop = document.getElementById('postingBackdrop-' + submissionId);
+            if (!backdrop) {
+                backdrop = document.createElement('div');
+                backdrop.id = 'postingBackdrop-' + submissionId;
+                backdrop.className = 'modal-backdrop fade show';
+                document.body.appendChild(backdrop);
+                backdrop.addEventListener('click', hidePostingModal);
+            }
+        }
+    }
+
+    if (postModalEl) {
+        postModalEl.querySelectorAll('[data-bs-dismiss="modal"]').forEach(btn => {
+            btn.addEventListener('click', hidePostingModal);
+        });
+    }
+
+    if (useCurrentBtn && postDateInput) {
+        useCurrentBtn.addEventListener('click', function () {
+            const parts = new Intl.DateTimeFormat('en-CA', {
+                timeZone: @json(config('app.display_timezone', 'Asia/Manila')),
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+                hourCycle: 'h23',
+            }).formatToParts(new Date()).reduce((result, part) => {
+                if (part.type !== 'literal') result[part.type] = part.value;
+                return result;
+            }, {});
+            postDateInput.value = `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+            if (postDateError) postDateError.style.display = 'none';
+        });
+    }
+
+    if (useDesiredBtn && postDateInput) {
+        useDesiredBtn.addEventListener('click', function () {
+            const desired = this.dataset.desiredDate;
+            if (desired) {
+                postDateInput.value = desired;
+                if (postDateError) postDateError.style.display = 'none';
+            }
+        });
+    }
+
+    if (editPostedBtn) {
+        editPostedBtn.addEventListener('click', function (e) {
+            e.preventDefault();
+            showPostingModal(true);
+        });
+    }
+
+    if (postConfirmBtn) {
+        postConfirmBtn.addEventListener('click', async function (e) {
+            e.preventDefault();
+            const chosenDate = postDateInput ? postDateInput.value.trim() : '';
+            if (!chosenDate) {
+                if (postDateError) {
+                    postDateError.textContent = 'Please choose a valid date and time using the calendar.';
+                    postDateError.style.display = 'block';
+                }
+                return;
+            }
+
+            postConfirmBtn.disabled = true;
+            postConfirmBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status"></span>Saving…';
+            if (postDateError) postDateError.style.display = 'none';
+
+            const notes = postNotesInput ? postNotesInput.value.trim() : null;
+
+            try {
+                const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+                const r = await fetch('/api/submissions/' + submissionId + '/transition', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrf
+                    },
+                    body: JSON.stringify({
+                        status: 'posted',
+                        posted_at: chosenDate,
+                        scheduled_post_at: chosenDate,
+                        notes: notes
+                    }),
+                });
+
+                const data = await r.json();
+
+                if (data.success) {
+                    hidePostingModal();
+                    if (msg) {
+                        msg.className = 'small text-success fw-semibold mt-2';
+                        msg.textContent = '✓ ' + (data.message || 'Status updated.');
+                    }
+                    setTimeout(() => window.location.reload(), 400);
+                } else {
+                    const err = data.message || 'Failed to save date and time.';
+                    if (postDateError) {
+                        postDateError.textContent = err;
+                        postDateError.style.display = 'block';
+                    } else {
+                        alert(err);
+                    }
+                    postConfirmBtn.disabled = false;
+                    postConfirmBtn.innerHTML = isEditingExistingPost
+                        ? '<i class="bi bi-save me-1"></i> Save schedule'
+                        : '<i class="bi bi-check-lg me-1"></i> Publish or schedule';
+                }
+            } catch (e) {
+                const err = e.message || 'Failed to save date and time.';
+                if (postDateError) {
+                    postDateError.textContent = err;
+                    postDateError.style.display = 'block';
+                } else {
+                    alert(err);
+                }
+                postConfirmBtn.disabled = false;
+                postConfirmBtn.innerHTML = isEditingExistingPost
+                    ? '<i class="bi bi-save me-1"></i> Save schedule'
+                    : '<i class="bi bi-check-lg me-1"></i> Publish or schedule';
+            }
+        });
+    }
+
     document.querySelectorAll('#lifecycleSteps-' + submissionId + ' .lifecycle-step-btn').forEach(function (btn) {
         btn.addEventListener('click', function (e) {
             e.preventDefault();
             const status     = this.dataset.status;
             const needsNotes = this.dataset.needsNotes === '1';
+
+            if (status === 'posted') {
+                showPostingModal(false);
+                return;
+            }
 
             if (needsNotes) {
                 showStatusModal(status);

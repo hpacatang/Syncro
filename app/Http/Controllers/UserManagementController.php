@@ -23,6 +23,13 @@ class UserManagementController extends Controller
         return view('Users.AccountRequests', ['users' => $users]);
     }
 
+    public function pendingAccountRequestCount()
+    {
+        return response()->json([
+            'count' => User::where('account_status', 'pending')->count(),
+        ]);
+    }
+
     public function approveAccountRequest(User $user)
     {
         abort_unless($user->role === 'org', 404);

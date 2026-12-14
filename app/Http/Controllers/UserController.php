@@ -46,19 +46,7 @@ class UserController extends Controller
 
             $user = auth()->user();
 
-            if ($user->isStaffReviewer()) {
-                return redirect()->intended(route('dashboard'));
-            }
-
-            if ($user->canSubmitPosts()) {
-                return redirect()->intended(route('org.dashboard'));
-            }
-
-            if ($user->isSuperAdmin()) {
-                return redirect()->intended(route('users.index'));
-            }
-
-            return redirect()->intended(route('dashboard'));
+            return redirect()->route($user->homeRoute());
         }
 
         return back()->withErrors([
@@ -169,19 +157,38 @@ class UserController extends Controller
             'profile_name' => 'required|string|min:2|max:150',
             'email' => 'required|email|max:255|unique:users,email',
             'department_id' => 'required|exists:departments,id',
+            'verification_document' => 'required|image|mimes:jpg,jpeg,png,webp|max:5120',
             'password' => 'required|string|min:6',
             'password2' => 'required|string|same:password',
         ]);
 
-        User::create([
-            'name' => $validated['name'],
-            'profile_name' => $validated['profile_name'],
-            'email' => $validated['email'],
-            'password' => Hash::make($validated['password']),
-            'role' => 'org',
-            'account_status' => 'pending',
-            'department_id' => $validated['department_id'],
-        ]);
+        $documentPath = $request->file('verification_document')->store('account-verification', 'local');
+        if (! $documentPath) {
+            return back()->withInput()->withErrors([
+                'verification_document' => 'The verification image could not be saved. Please try again.',
+            ]);
+        }
+
+        try {
+            DB::transaction(function () use ($validated, $documentPath): void {
+                User::create([
+                    'name' => $validated['name'],
+                    'profile_name' => $validated['profile_name'],
+                    'email' => $validated['email'],
+                    'password' => Hash::make($validated['password']),
+                    'role' => 'org',
+                    'account_status' => 'pending',
+                    'department_id' => $validated['department_id'],
+                    'verification_document_path' => $documentPath,
+                ]);
+            });
+        } catch (\Throwable $exception) {
+            if (! Storage::disk('local')->delete($documentPath)) {
+                report(new \RuntimeException('Unable to remove verification image after registration failed.'));
+            }
+
+            throw $exception;
+        }
 
         return redirect()->route('login')->with(
             'info',

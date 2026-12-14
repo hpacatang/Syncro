@@ -2,13 +2,14 @@
 
 @php
     use App\Services\SubmissionLifecycleService;
+    use App\Support\AppTime;
 
     $isPair   = auth()->user()->isPair();
     $allowed  = auth()->user()->isStaffReviewer()
         ? app(SubmissionLifecycleService::class)->allowedTransitions($submission, auth()->user())
         : [];
 
-    $isRejected = $submission->workflow_status === 'rejected';
+    $isFinal = in_array($submission->workflow_status, ['rejected', 'posted'], true);
 
     $canReject = false;
     foreach ($allowed as $status) {
@@ -21,20 +22,26 @@
 
 <div class="syncro-queue-actions" data-submission-id="{{ $submission->id }}">
     <div class="syncro-queue-actions__group" role="group" aria-label="Submission actions">
-        <a href="{{ route('dashboard.submissions.review', $submission) }}" class="btn btn-sm btn-primary syncro-queue-actions__btn" title="Review submission details">
-            <i class="bi bi-eye" aria-hidden="true"></i>
-            <span class="syncro-queue-actions__label">{{ $isRejected ? 'View' : 'Review' }}</span>
+        <a href="{{ route('dashboard.submissions.review', $submission) }}"
+           class="btn btn-sm {{ $isFinal ? 'btn-outline-primary' : 'btn-primary' }} syncro-queue-actions__btn d-inline-flex align-items-center"
+           title="{{ $isFinal ? 'View submission' : 'Review submission details' }}">
+            <i class="bi bi-eye me-1" aria-hidden="true"></i>
+            <span class="syncro-queue-actions__label">{{ $isFinal ? 'View' : 'Review' }}</span>
         </a>
-        @unless($isRejected)
-        <a
-            href="{{ route('dashboard.submissions.evaluate', $submission) }}"
-            class="btn btn-sm btn-outline-primary syncro-queue-actions__btn"
-            title="Evaluate and enhance submission">
-            <i class="bi bi-magic" aria-hidden="true"></i>
-            <span class="syncro-queue-actions__label">Evaluate</span>
-        </a>
-        @endunless
     </div>
+    @php
+        $updatedTime = $submission->updated_at ?? $submission->created_at;
+    @endphp
+    @if($updatedTime)
+        <div class="syncro-queue-actions__updated text-center mt-1" title="Last updated: {{ AppTime::format($updatedTime, 'M d, Y h:i A') }}">
+            <div class="text-muted text-nowrap" style="font-size: 0.68rem; line-height: 1.25;">
+                <i class="bi bi-clock-history me-1 text-secondary"></i>Updated: <strong class="text-dark">{{ AppTime::format($updatedTime, 'M d, Y') }}</strong>
+            </div>
+            <div class="text-muted text-nowrap" style="font-size: 0.65rem; line-height: 1.2;">
+                {{ AppTime::format($updatedTime, 'h:i A') }}
+            </div>
+        </div>
+    @endif
     <span class="lifecycle-inline-msg syncro-queue-actions__msg" role="status"></span>
 </div>
 

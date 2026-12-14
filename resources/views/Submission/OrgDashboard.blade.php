@@ -6,17 +6,6 @@
 @section('content')
 <div class="container-fluid px-0">
 
-    @if($submissions->isNotEmpty())
-        @php $trackerSubmission = $awaitingApproval->first() ?? $submissions->sortByDesc('updated_at')->first(); @endphp
-        <div class="card shadow-sm border-0 mb-4 submission-lifecycle-tracker-card">
-            <div class="card-body">
-                <h6 class="text-muted text-uppercase small mb-3 fw-semibold">Submission progress</h6>
-                <x-submission-lifecycle-progress :submission="$trackerSubmission" />
-            </div>
-        </div>
-    @endif
-
-    
     <div class="row mb-4">
         <div class="col-md-3 mb-3">
             <div class="card shadow-sm border-0">
@@ -91,13 +80,13 @@
                 </div>
                 <div class="card-body p-0">
                     <div class="table-responsive">
-                        <table class="table table-hover mb-0">
-                            <thead class="table-light">
+                        <table class="table table-hover mb-0 align-middle">
+                            <thead class="table-light align-middle text-nowrap syncro-table-head">
                                 <tr>
-                                    <th class="ps-4">Submission</th>
-                                    <th>Enhanced By</th>
-                                    <th>Date</th>
-                                    <th>Action</th>
+                                    <th class="ps-4">CONTENT PREVIEW</th>
+                                    <th>ENHANCED BY</th>
+                                    <th>DATE</th>
+                                    <th class="pe-4 text-center" style="width: 1%;">ACTIONS</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -112,7 +101,7 @@
                                     </td>
                                     <td>
                                         <small>{{ $submission->enhancer?->name ?? 'Review team' }}</small>
-                                        <br><small class="text-muted">{{ $submission->enhanced_at?->format('M d, Y') }}</small>
+                                        <br><small class="text-muted">{{ \App\Support\AppTime::format($submission->enhanced_at, 'M d, Y') }}</small>
                                     </td>
                                     <td class="text-muted small"><x-formatted-date :at="$submission->created_at" format="M d" /></td>
                                     <td>
@@ -173,14 +162,14 @@
                         </div>
                     @else
                         <div class="table-responsive">
-                            <table class="table table-hover mb-0">
-                                <thead class="table-light">
+                            <table class="table table-hover mb-0 align-middle">
+                                <thead class="table-light align-middle text-nowrap syncro-table-head">
                                     <tr>
-                                        <th class="ps-4">Submission Preview</th>
-                                        <th>Review team</th>
-                                        <th>Status</th>
-                                        <th>Submitted</th>
-                                        <th>Action</th>
+                                        <th class="ps-4">CONTENT PREVIEW</th>
+                                        <th>REVIEW TEAM</th>
+                                        <th>STATUS</th>
+                                        <th>DATE</th>
+                                        <th class="pe-4 text-center" style="width: 1%;">ACTIONS</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -198,7 +187,13 @@
                                             <td style="min-width: 14rem;">
                                                 <x-submission-lifecycle-progress :submission="$submission" :compact="true" />
                                             </td>
-                                            <td class="text-muted small"><x-formatted-date :at="$submission->created_at" format="M d" /></td>
+                                            <td class="text-nowrap">
+                                                <div class="small fw-semibold text-dark"><x-formatted-date :at="$submission->created_at" format="M d, Y" /></div>
+                                                <small class="text-muted d-block"><i class="bi bi-clock me-1"></i><x-formatted-date :at="$submission->created_at" format="h:i A" /></small>
+                                                @if($submission->scheduled_post_at)
+                                                    <small class="text-primary d-block mt-1" title="Desired post time"><i class="bi bi-calendar-check me-1"></i>Post: <x-formatted-date :at="$submission->scheduled_post_at" format="M d, h:i A" /></small>
+                                                @endif
+                                            </td>
                                             <td>
                                                 <div class="d-flex flex-wrap gap-1">
                                                     <x-view-action-link :href="route('org.submissions.review', $submission)" :title="__('View details')" />
@@ -235,7 +230,7 @@
         </div>
 
         
-        <div class="col-lg-4">
+        <div class="col-lg-4 syncro-dashboard-sidebar">
             <div class="card shadow-sm border-0">
                 <div class="card-header bg-white border-bottom">
                     <h5 class="mb-0 fw-bold">Recent feedback</h5>
@@ -307,9 +302,9 @@
                 
                 <div id="pairFeedbackSection" class="mb-4" style="display: none;">
                     <label class="form-label fw-bold">
-                        <i class="fas fa-comments text-info"></i> Review team updates
+                        Review team updates
                     </label>
-                    <div class="bg-info bg-opacity-10 border border-info border-opacity-25 p-3 rounded pair-updates" id="pairFeedbackText"></div>
+                    <div class="pair-updates text-dark" id="pairFeedbackText"></div>
                 </div>
 
                 
@@ -325,6 +320,7 @@
                 
                 <div class="border-top pt-4">
                     <h6 class="fw-bold mb-3">Your Decision</h6>
+                    <div id="reviewDecisionMessage" class="alert d-none" role="status" aria-live="polite"></div>
                     <div class="mb-3">
                         <input type="radio" id="approveRadio" name="decision" value="approve" checked>
                         <label for="approveRadio" class="form-label mb-3">
@@ -365,15 +361,85 @@
 </div>
 
 <script>
-function formatPairUpdates(text) {
-    return text.split(/\n\s*\n/).map(function (block) {
-        const lines = block.trim().split(/\r?\n/).filter(Boolean);
+function formatPairUpdates(text, submission) {
+    if (!text && submission) {
+        const wf = submission.workflow_status;
+        const actor = 'Review team - PAIR Reviewer';
+        const updatedTime = submission.updated_at || submission.created_at || '';
+        const postedTime = submission.posted_at || updatedTime;
+        const blocks = [];
+        if (submission.enhanced_caption || submission.enhanced_at) {
+            blocks.push(`[${actor} • ${updatedTime}]\n• Manual content saved — ready for your review`);
+        }
+        if (wf === 'revised' || submission.org_review_notes) {
+            const notes = submission.org_review_notes ? `: ${submission.org_review_notes}` : '';
+            blocks.push(`[${actor} • ${updatedTime}]\n• Send back for revision${notes}`);
+        }
+        if (['approved', 'posted'].includes(wf)) {
+            blocks.push(`[${actor} • ${updatedTime}]\n• Approve post`);
+        }
+        if (wf === 'posted') {
+            blocks.push(`[${actor} • ${postedTime}]\n• Mark as posted`);
+        }
+        if (wf === 'rejected') {
+            blocks.push(`[${actor} • ${updatedTime}]\n• Reject post`);
+        }
+        text = blocks.join('\n\n');
+    }
+    if (!text) return '';
+    const blocks = text.split(/\n\s*\n/).map(function (b) { return b.trim(); }).filter(Boolean);
+    if (!blocks.length) return '';
+
+    return blocks.map(function (block) {
+        const lines = block.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
         if (!lines.length) return '';
-        const header = lines[0].startsWith('[PAIR') || lines[0].startsWith('[Review team') ? '<div class="fw-bold syncro-pair-header mb-1">' + escapeHtml(lines[0]) + '</div>' : '<div class="mb-1">' + escapeHtml(lines[0]) + '</div>';
-        const bullets = lines.slice(1).map(function (line) {
-            return '<li>' + escapeHtml(line.replace(/^•\s*/, '')) + '</li>';
+
+        let header = lines[0].trim();
+        let bullets = lines.slice(1);
+
+        if (!bullets.length && !header.startsWith('[')) {
+            bullets = [header];
+            header = '[Review team - PAIR Reviewer]';
+        }
+
+        const cleanHeader = header.replace(/^\[|\]$/g, '');
+        const parts = cleanHeader.split('•').map(p => p.trim());
+        const rawActor = parts[0] || '';
+        let time = parts[1] || null;
+
+        let actorName = 'PAIR Reviewer';
+        if (rawActor.startsWith('Review team - ')) {
+            actorName = rawActor.substring(14).trim();
+        } else if (rawActor.startsWith('PAIR - ')) {
+            actorName = rawActor.substring(7).trim();
+        } else if (rawActor === 'PAIR' || rawActor === 'Review team' || !rawActor) {
+            actorName = 'PAIR Reviewer';
+        } else {
+            actorName = rawActor;
+        }
+
+        const actor = 'Review team - ' + actorName;
+
+        if (!time && submission) {
+            const firstBullet = (bullets[0] || '').toLowerCase();
+            if (firstBullet.includes('post') || firstBullet.includes('publish')) {
+                time = submission.posted_at || submission.updated_at;
+            } else if (firstBullet.includes('save') || firstBullet.includes('manual')) {
+                time = submission.enhanced_at || submission.updated_at;
+            } else {
+                time = submission.updated_at || submission.created_at;
+            }
+        }
+
+        const formattedHeader = time ? `[${actor} • ${time}]` : `[${actor}]`;
+        const bulletHtml = bullets.map(function (line) {
+            return '<li>' + escapeHtml(line.replace(/^[•\s\t]+/, '')) + '</li>';
         }).join('');
-        return '<div class="pair-update-block mb-3">' + header + (bullets ? '<ul class="mb-0 ps-3">' + bullets + '</ul>' : '') + '</div>';
+
+        return '<div class="pair-update-block mb-3">' +
+            '<div class="fw-bold syncro-pair-header mb-1">' + escapeHtml(formattedHeader) + '</div>' +
+            (bulletHtml ? '<ul class="mb-0 ps-3">' + bulletHtml + '</ul>' : '') +
+            '</div>';
     }).join('');
 }
 
@@ -402,8 +468,9 @@ async function fetchSubmissionDetails(submissionId) {
             const pairFeedbackSection = document.getElementById('pairFeedbackSection');
             const pairFeedbackText = document.getElementById('pairFeedbackText');
             
-            if (submission.pair_feedback) {
-                pairFeedbackText.innerHTML = formatPairUpdates(submission.pair_feedback);
+            const renderedUpdates = formatPairUpdates(submission.pair_feedback, submission);
+            if (renderedUpdates) {
+                pairFeedbackText.innerHTML = renderedUpdates;
                 pairFeedbackSection.style.display = 'block';
             } else {
                 pairFeedbackSection.style.display = 'none';
@@ -533,18 +600,24 @@ async function submitApproval() {
         });
 
         const data = await response.json();
+        const status = document.getElementById('reviewDecisionMessage');
 
         if (data.success) {
-            alert('Content approved and returned to the review workflow. Publishing is not automated.');
-            location.reload();
+            status.className = 'alert alert-success';
+            status.textContent = data.message || 'Your approval has been recorded.';
+            btn.disabled = true;
+            setTimeout(() => location.reload(), 1200);
         } else {
-            alert('Error: ' + data.message);
+            status.className = 'alert alert-danger';
+            status.textContent = data.message || 'Unable to record your decision. Please try again.';
             btn.disabled = false;
             btn.innerHTML = '<i class="fas fa-check"></i> Approve & Proceed';
         }
     } catch (error) {
         console.error('Error:', error);
-        alert('Error approving caption: ' + error.message);
+        const status = document.getElementById('reviewDecisionMessage');
+        status.className = 'alert alert-danger';
+        status.textContent = 'Unable to record your decision. ' + error.message;
         btn.disabled = false;
         btn.innerHTML = '<i class="fas fa-check"></i> Approve & Proceed';
     }

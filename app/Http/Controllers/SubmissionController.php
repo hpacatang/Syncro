@@ -2,14 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\GenerateSubmissionDraft;
 use App\Models\AppSetting;
 use App\Models\Submission;
 use App\Models\User;
 use App\Support\PairUpdateFormatter;
+use App\Support\AppTime;
 use App\Notifications\EnhancementReadyForOrg;
 use App\Notifications\SubmissionApproved;
 use App\Notifications\SubmissionQueuedForReview;
+use App\Services\ContentSimilarityChecker;
+use App\Support\SubmissionMedia;
+use App\Support\ReviewNotificationCleaner;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -41,15 +48,49 @@ class SubmissionController extends Controller
             ],
             'original_caption' => "required|string|min:{$contentMin}|max:{$contentMax}",
             'review_destination' => 'nullable|in:pair,department',
+            'scheduled_post_at' => 'nullable|date',
             'links' => 'nullable|array|max:10',
-            'links.*' => 'url|max:500',
-            'media' => 'nullable|array',
+            'links.*' => 'nullable|url|max:500',
+            'media' => ['nullable', 'array', 'max:'.SubmissionMedia::MAX_FILES],
             'media.*' => [
+                'nullable',
                 'file',
-                File::types(['jpg', 'jpeg', 'png', 'webp', 'gif', 'doc', 'docx', 'pdf', 'txt'])
-                    ->max(5 * 1024),
+                File::types(SubmissionMedia::allowedExtensions())
+                    ->max(SubmissionMedia::MAX_FILE_SIZE_KB),
             ],
         ]);
+        $scheduledPostAt = AppTime::parseLocal($validated['scheduled_post_at'] ?? null);
+
+        $totalMediaBytes = collect($validated['media'] ?? [])
+            ->filter(fn ($file) => $file instanceof UploadedFile && $file->isValid())
+            ->sum(fn (UploadedFile $file) => $file->getSize() ?: 0);
+
+        if ($totalMediaBytes > SubmissionMedia::MAX_TOTAL_SIZE_BYTES) {
+            return response()->json([
+                'message' => 'The total size of submission attachments must not exceed 100 MB.',
+                'errors' => [
+                    'media' => ['The total size of submission attachments must not exceed 100 MB.'],
+                ],
+            ], 422);
+        }
+
+        // Duplicate and similarity checker: reject if identical or highly similar content exists
+        $similarity = ContentSimilarityChecker::check(
+            $validated['original_caption'],
+            $validated['article_title'] ?? null
+        );
+
+        if ($similarity && $similarity['should_reject']) {
+            return response()->json([
+                'success'                 => false,
+                'error'                   => 'DuplicateContentDetected',
+                'message'                 => $similarity['reason'],
+                'duplicate_submission_id' => $similarity['matched_submission_id'],
+                'duplicate_status'        => $similarity['matched_status'],
+                'similarity_percent'      => $similarity['percentage'],
+                'reason'                  => $similarity['reason'],
+            ], 422);
+        }
 
         try {
             $reviewDestination = $request->user()->isDepartment()
@@ -100,7 +141,8 @@ class SubmissionController extends Controller
                 $validated,
                 $mediaPaths,
                 $mediaFiles,
-                $mediaDisk
+                $mediaDisk,
+                $scheduledPostAt
             ): Submission {
                 $submission = Submission::create([
                     'user_id' => $user->id,
@@ -112,7 +154,11 @@ class SubmissionController extends Controller
                         ? $validated['article_title']
                         : null,
                     'original_caption' => $validated['original_caption'],
-                    'links' => $validated['links'] ?? [],
+                    'scheduled_post_at' => $scheduledPostAt,
+                    'links' => array_values(array_filter(
+                        $validated['links'] ?? [],
+                        fn ($link) => is_string($link) && trim($link) !== ''
+                    )),
                     'media_paths' => $mediaPaths,
                     'status' => 'pending',
                     'workflow_status' => 'submitted',
@@ -218,6 +264,7 @@ class SubmissionController extends Controller
 
         $submission = Submission::findOrFail($id);
         $this->authorize('reviewAsStaff', $submission);
+        ReviewNotificationCleaner::clearForSubmission($submission);
 
         if ($locked = $this->rejectedLockResponse($submission)) {
             return $locked;
@@ -302,11 +349,60 @@ class SubmissionController extends Controller
         }
     }
 
+    public function generateSubmissionDraft(Request $request)
+    {
+        $validated = $request->validate([
+            'submission_type' => ['required', Rule::in([
+                Submission::TYPE_SOCIAL_MEDIA,
+                Submission::TYPE_WEBSITE_ARTICLE,
+            ])],
+            'prompt' => ['required', 'string', 'min:10', 'max:6000'],
+            'llm_provider' => ['required', Rule::in(['openai', 'gemini', 'deepseek', 'ollama'])],
+            'tone' => ['required', Rule::in(['formal', 'friendly', 'enthusiastic', 'urgent', 'professional'])],
+        ]);
+
+        $requestId = (string) Str::uuid();
+        Cache::put(
+            GenerateSubmissionDraft::cacheKey((int) $request->user()->id, $requestId),
+            ['status' => 'queued'],
+            now()->addMinutes(15)
+        );
+
+        GenerateSubmissionDraft::dispatch(
+            (int) $request->user()->id,
+            $requestId,
+            $validated['prompt'],
+            $validated['submission_type'],
+            $validated['llm_provider'],
+            $validated['tone']
+        );
+
+        return response()->json([
+            'request_id' => $requestId,
+            'status' => 'queued',
+        ], 202)->header('Retry-After', '2');
+    }
+
+    public function submissionDraftStatus(Request $request, string $requestId)
+    {
+        abort_unless(Str::isUuid($requestId), 404);
+
+        $result = Cache::get(GenerateSubmissionDraft::cacheKey(
+            (int) $request->user()->id,
+            $requestId
+        ));
+
+        abort_if($result === null, 404, 'Draft request not found or expired.');
+
+        return response()->json($result);
+    }
+
     public function approve(Request $request, $id)
     {
         try {
             $submission = Submission::findOrFail($id);
             $this->authorize('reviewAsStaff', $submission);
+            ReviewNotificationCleaner::clearForSubmission($submission);
 
             if ($locked = $this->rejectedLockResponse($submission)) {
                 return $locked;
@@ -338,6 +434,7 @@ class SubmissionController extends Controller
     {
         $submission = Submission::findOrFail($id);
         $this->authorize('reviewAsStaff', $submission);
+        ReviewNotificationCleaner::clearForSubmission($submission);
 
         if ($locked = $this->rejectedLockResponse($submission)) {
             return $locked;
@@ -410,14 +507,38 @@ class SubmissionController extends Controller
             $submission = Submission::findOrFail($id);
             $this->authorize('update', $submission);
 
-            if ($locked = $this->rejectedLockResponse($submission)) {
-                return $locked;
+            if ($submission->workflow_status === 'rejected') {
+                return $this->rejectedLockResponse($submission);
+            }
+
+            if ($submission->workflow_status === 'posted') {
+                if ($request->filled('status') && $request->input('status') !== 'posted') {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'This submission has been published and posted. It is view only and cannot be undone.',
+                    ], 422);
+                }
+
+                if ($submission->isPublicationTimeReached()) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Publication date and time cannot be edited because the scheduled publication time has arrived and the post is locked.',
+                    ], 422);
+                }
             }
 
             $request->validate([
-                'status' => 'in:pending,under_review,approved'
+                'status' => 'nullable|in:pending,under_review,approved,posted',
+                'posted_at' => 'nullable|date',
+                'scheduled_post_at' => 'nullable|date',
             ]);
-            $submission->update($request->only('status'));
+            $updates = $request->only('status', 'posted_at', 'scheduled_post_at');
+            foreach (['posted_at', 'scheduled_post_at'] as $dateField) {
+                if (array_key_exists($dateField, $updates)) {
+                    $updates[$dateField] = AppTime::parseLocal($updates[$dateField]);
+                }
+            }
+            $submission->update($updates);
 
             return response()->json([
                 'success' => true,
@@ -438,6 +559,14 @@ class SubmissionController extends Controller
         try {
             $submission = Submission::findOrFail($id);
             $this->authorize('delete', $submission);
+
+            if (in_array($submission->workflow_status, ['posted', 'rejected'], true)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'This submission cannot be deleted because it is final and cannot be undone.',
+                ], 422);
+            }
+
             $submission->delete();
 
             return response()->json([
@@ -463,15 +592,21 @@ class SubmissionController extends Controller
                 return $locked;
             }
 
+            $actor = auth()->user();
+            $step = PairUpdateFormatter::step($actor, 'Approve post', $request->notes);
+
             $submission->update([
                 'status' => 'approved',
                 'workflow_status' => 'approved',
-                'org_review_notes' => $request->notes ?? 'Approved by organization'
+                'org_review_notes' => $request->notes ?? 'Approved by organization',
+                'pair_feedback' => PairUpdateFormatter::append($submission->pair_feedback, $step),
             ]);
 
             return response()->json([
                 'success' => true,
-                'message' => 'Content approved. Publishing is not automated.',
+                'message' => $submission->isWebsiteArticle()
+                    ? 'Your approval has been recorded. Website publishing is not available in Syncro yet; the review team will coordinate next steps.'
+                    : 'Your approval has been recorded. The review team can now schedule or publish this post to the Facebook Page.',
                 'data' => [
                     'submission_id' => $submission->id,
                     'workflow_status' => 'approved',
@@ -512,11 +647,14 @@ class SubmissionController extends Controller
 
             $status = 'revised';
             $legacyStatus = 'under_review';
+            $actor = auth()->user();
+            $step = PairUpdateFormatter::step($actor, 'Send back for revision', $request->notes);
 
             $submission->update([
                 'workflow_status' => $status,
                 'org_review_notes' => $request->notes,
-                'status' => $legacyStatus
+                'status' => $legacyStatus,
+                'pair_feedback' => PairUpdateFormatter::append($submission->pair_feedback, $step),
             ]);
 
             return response()->json([
@@ -541,18 +679,25 @@ class SubmissionController extends Controller
     }
 
     /**
-     * A rejected submission is final: no endpoint may edit, approve, or reopen it.
+     * A rejected or posted submission is final: no endpoint may edit, approve, or reopen it.
      */
     private function rejectedLockResponse(Submission $submission): ?\Illuminate\Http\JsonResponse
     {
-        if ($submission->workflow_status !== 'rejected') {
-            return null;
+        if ($submission->workflow_status === 'rejected') {
+            return response()->json([
+                'success' => false,
+                'message' => 'This submission has been rejected. A rejection is final and cannot be undone.',
+            ], 422);
         }
 
-        return response()->json([
-            'success' => false,
-            'message' => 'This submission has been rejected. A rejection is final and cannot be undone.',
-        ], 422);
+        if ($submission->workflow_status === 'posted') {
+            return response()->json([
+                'success' => false,
+                'message' => 'This submission has been published and posted. It is view only and cannot be undone.',
+            ], 422);
+        }
+
+        return null;
     }
 
     private function enhancementPrompt(Submission $submission, string $tone): string

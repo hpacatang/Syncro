@@ -7,6 +7,7 @@ use App\Models\Submission;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class DepartmentWorkflowTest extends TestCase
@@ -215,6 +216,61 @@ class DepartmentWorkflowTest extends TestCase
             ->assertOk()
             ->assertSee('School of Business')
             ->assertDontSee('School of Engineering');
+    }
+
+    public function test_super_admin_creates_department_and_approved_department_account_together(): void
+    {
+        $superAdmin = User::factory()->create(['role' => 'super_admin']);
+
+        $this->actingAs($superAdmin)
+            ->get(route('departments.create'))
+            ->assertOk()
+            ->assertSee('Department account')
+            ->assertSee('Login username');
+
+        $this->actingAs($superAdmin)
+            ->post(route('departments.store'), [
+                'department_name' => 'School of Test Sciences',
+                'department_short_name' => 'STS',
+                'name' => 'sts_manager',
+                'email' => 'sts-manager@example.test',
+                'password' => 'secure-password',
+                'password_confirmation' => 'secure-password',
+            ])
+            ->assertRedirect(route('departments.index'))
+            ->assertSessionHas('success');
+
+        $department = Department::where('department_name', 'School of Test Sciences')->firstOrFail();
+        $account = User::where('name', 'sts_manager')->firstOrFail();
+
+        $this->assertSame('School of Test Sciences', $account->profile_name);
+        $this->assertSame('department', $account->role);
+        $this->assertSame('approved', $account->account_status);
+        $this->assertSame($department->id, $account->department_id);
+        $this->assertTrue(Hash::check('secure-password', $account->password));
+    }
+
+    public function test_department_is_not_created_when_department_account_username_is_already_taken(): void
+    {
+        $superAdmin = User::factory()->create(['role' => 'super_admin']);
+        User::factory()->create(['name' => 'existing_manager']);
+
+        $this->actingAs($superAdmin)
+            ->from(route('departments.create'))
+            ->post(route('departments.store'), [
+                'department_name' => 'School of Test Sciences',
+                'department_short_name' => 'STS',
+                'name' => 'existing_manager',
+                'email' => 'sts-manager@example.test',
+                'password' => 'secure-password',
+                'password_confirmation' => 'secure-password',
+            ])
+            ->assertRedirect(route('departments.create'))
+            ->assertSessionHasErrors('name');
+
+        $this->assertDatabaseMissing('departments', [
+            'department_name' => 'School of Test Sciences',
+        ]);
     }
 
     public function test_database_seeder_is_repeatable_and_seeds_approved_account_roles(): void

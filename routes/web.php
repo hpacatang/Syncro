@@ -13,6 +13,7 @@ use App\Http\Controllers\SubmissionLifecycleController;
 use App\Http\Controllers\SubmissionMediaController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\ResolutionLetterController;
+use App\Http\Controllers\AccountVerificationDocumentController;
 
 Route::get('/', function () {
     return redirect('login');
@@ -29,6 +30,9 @@ Route::post('/logout', [UserController::class, 'logout'])->name('logout');
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [UserController::class, 'profile'])->name('profile');
     Route::put('/profile', [UserController::class, 'updateProfile'])->name('profile.update');
+    Route::get('/dashboard/media-gallery', [StaffToolsController::class, 'mediaGallery'])
+        ->middleware('role:super_admin,admin,pair,department,org')
+        ->name('staff.media-gallery');
 
     Route::get('/submission-media/{path}', [SubmissionMediaController::class, 'show'])
         ->where('path', '.*')
@@ -59,7 +63,9 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::middleware('role:super_admin,admin')->prefix('account-requests')->name('account-requests.')->group(function () {
+        Route::get('/pending-count', [UserManagementController::class, 'pendingAccountRequestCount'])->name('pending-count');
         Route::get('/', [UserManagementController::class, 'accountRequests'])->name('index');
+        Route::get('/{user}/verification-document', [AccountVerificationDocumentController::class, 'show'])->name('verification-document');
         Route::post('/{user}/approve', [UserManagementController::class, 'approveAccountRequest'])->name('approve');
         Route::post('/{user}/reject', [UserManagementController::class, 'rejectAccountRequest'])->name('reject');
     });
@@ -71,7 +77,15 @@ Route::middleware('auth')->group(function () {
     Route::middleware('role:org')->group(function () {
         Route::get('/org/dashboard', [MainController::class, 'orgDashboard'])->name('org.dashboard');
         Route::get('/org/submit', function () {
-            return view('Submission.OrgSubmit');
+            return view('Submission.OrgSubmit', [
+                'configuredProviders' => [
+                    'openai' => (bool) config('services.openai.key'),
+                    'gemini' => (bool) config('services.gemini.key'),
+                    'deepseek' => (bool) config('services.deepseek.key'),
+                    'ollama' => filled(config('services.ollama.model'))
+                        && filled(config('services.ollama.base_url')),
+                ],
+            ]);
         })->name('org.submit');
         Route::get('/org/submissions', [MainController::class, 'submissions'])->name('org.submissions');
         Route::get('/org/submissions/{submission}/review', [SubmissionReviewController::class, 'show'])
@@ -81,18 +95,29 @@ Route::middleware('auth')->group(function () {
 
     Route::middleware(['role:department', 'dept.approved'])->group(function () {
         Route::get('/department/submit', function () {
-            return view('Submission.OrgSubmit');
+            return view('Submission.OrgSubmit', [
+                'configuredProviders' => [
+                    'openai' => (bool) config('services.openai.key'),
+                    'gemini' => (bool) config('services.gemini.key'),
+                    'deepseek' => (bool) config('services.deepseek.key'),
+                    'ollama' => filled(config('services.ollama.model'))
+                        && filled(config('services.ollama.base_url')),
+                ],
+            ]);
         })->name('department.submit');
     });
 
     Route::middleware('isAdmin')->group(function () {
-        Route::get('/dashboard/media-gallery', [StaffToolsController::class, 'mediaGallery'])->name('staff.media-gallery');
         Route::get('/dashboard/caption-assist', [StaffToolsController::class, 'captionAssist'])->name('staff.caption-assist');
         Route::post('/api/pair/caption-from-media', [StaffToolsController::class, 'captionFromMedia'])->name('api.pair.caption-from-media');
     });
 
     Route::prefix('api')->group(function () {
         Route::middleware(['role:org,department', 'dept.approved'])->group(function () {
+            Route::post('/submissions/generate-draft', [SubmissionController::class, 'generateSubmissionDraft'])
+                ->middleware('throttle:10,1');
+            Route::get('/submissions/generate-draft/{requestId}', [SubmissionController::class, 'submissionDraftStatus'])
+                ->middleware('throttle:40,1');
             Route::post('/submissions', [SubmissionController::class, 'store']);
             Route::post('/submissions/{id}/org-review/approve', [SubmissionController::class, 'orgApproveEnhancement']);
             Route::post('/submissions/{id}/org-review/reject', [SubmissionController::class, 'orgRejectEnhancement']);
@@ -108,6 +133,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/submissions', [SubmissionController::class, 'index']);
         Route::get('/submissions/pending', [SubmissionController::class, 'index']);
         Route::get('/submissions/lifecycle-updates', [SubmissionLifecycleController::class, 'updates']);
+        Route::get('/submissions/calendar', [SubmissionLifecycleController::class, 'calendarMonth'])->name('api.submissions.calendar.month');
+        Route::get('/submissions/calendar/day', [SubmissionLifecycleController::class, 'calendarDay'])->name('api.submissions.calendar.day');
         Route::get('/submissions/{submission}/lifecycle', [SubmissionLifecycleController::class, 'show']);
         Route::get('/submissions/{id}', [SubmissionController::class, 'show']);
         Route::put('/submissions/{id}', [SubmissionController::class, 'update']);

@@ -19,6 +19,7 @@
             
             <div class="card shadow-sm border-0">
                 <div class="card-body p-4">
+                    <div id="submissionFeedback" class="alert d-none mb-3" role="alert" aria-live="assertive"></div>
                     <form id="submissionForm">
                         @csrf
                         
@@ -40,7 +41,7 @@
                                     </label>
                                 </div>
                             </div>
-                            <small class="text-muted d-block mt-2">This submits content for review only. Publishing integrations are not enabled.</small>
+                            <small class="text-muted d-block mt-2">Submissions are reviewed before publication. Approved social posts can be scheduled for the university Facebook Page; website articles require the university CMS.</small>
                         </fieldset>
 
                         <div class="mb-4">
@@ -67,6 +68,44 @@
                         </div>
 
                         <div class="mb-4">
+                            <fieldset class="border rounded p-3 mb-4 bg-light">
+                                <legend class="float-none w-auto px-2 fs-6 fw-bold">Use AI to draft, or write it yourself</legend>
+                                <label for="draftPrompt" class="form-label">What should the post or article say?</label>
+                                <textarea
+                                    id="draftPrompt"
+                                    class="form-control"
+                                    rows="4"
+                                    maxlength="6000"
+                                    placeholder="Describe what happened and include the confirmed date, location, people involved, key details, and any important context."></textarea>
+                                <div class="form-text mb-3">The more accurate detail you provide, the more useful the draft. The AI must not invent missing facts.</div>
+                                <div class="d-flex flex-wrap gap-2 align-items-center">
+                                    <select id="draftProvider" class="form-select" style="max-width: 180px;" aria-label="AI provider">
+                                        <option value="ollama" @disabled(! ($configuredProviders['ollama'] ?? false))>Ollama (local)</option>
+                                        <option value="openai" @disabled(! ($configuredProviders['openai'] ?? false))>OpenAI</option>
+                                        <option value="gemini" @disabled(! ($configuredProviders['gemini'] ?? false))>Gemini</option>
+                                        <option value="deepseek" @disabled(! ($configuredProviders['deepseek'] ?? false))>DeepSeek</option>
+                                    </select>
+                                    <select id="draftTone" class="form-select" style="max-width: 190px;" aria-label="Draft tone">
+                                        <option value="formal">Formal tone</option>
+                                        <option value="professional">Professional tone</option>
+                                        <option value="friendly">Friendly tone</option>
+                                        <option value="enthusiastic">Enthusiastic tone</option>
+                                        <option value="urgent">Urgent tone</option>
+                                    </select>
+                                    <button
+                                        type="button"
+                                        class="btn btn-outline-primary"
+                                        id="generateDraftButton"
+                                        @disabled(! collect($configuredProviders ?? [])->contains(true))>
+                                        <i class="bi bi-magic me-1"></i> Generate draft
+                                    </button>
+                                </div>
+                                @if(! collect($configuredProviders ?? [])->contains(true))
+                                    <div class="form-text text-warning mt-2">AI drafting is unavailable. You can still write your post or article manually below.</div>
+                                @endif
+                                <div id="draftMessage" class="alert d-none mt-3 mb-0 py-2" role="status" aria-live="polite"></div>
+                            </fieldset>
+
                             <div id="articleTitleGroup" class="mb-3 d-none">
                                 <label for="articleTitle" class="form-label fw-bold">Article headline</label>
                                 <input
@@ -87,14 +126,29 @@
                                 rows="5"
                                 minlength="10"
                                 maxlength="2200"
-                                placeholder="Write a concise, informational post. Include confirmed dates, locations, and key details."
+                                placeholder="Your generated draft will appear here. You can also write your submission manually."
                                 required></textarea>
+                            <div class="form-text">The generated text is only a draft. Review and edit it before submitting.</div>
                             <small id="contentHelp" class="text-muted d-block mt-2">
                                 <i class="fas fa-info-circle"></i> Keep it concise. Maximum 2,200 characters.
                             </small>
                         </div>
 
-                        
+                        <div class="mb-4">
+                            <label for="scheduled_post_at" class="form-label fw-bold">
+                                <i class="fas fa-calendar-alt text-primary"></i> Preferred Publication Date &amp; Time (Optional)
+                            </label>
+                            <input 
+                                type="datetime-local" 
+                                id="scheduled_post_at" 
+                                name="scheduled_post_at" 
+                                class="form-control"
+                                min="{{ \App\Support\AppTime::now()->format('Y-m-d\TH:i') }}">
+                            <small class="text-muted d-block mt-2">
+                                <i class="fas fa-info-circle"></i> Share your preferred time with the review team. This is a request, not a confirmed schedule.
+                            </small>
+                        </div>
+
                         <div class="mb-4">
                             <label for="links" class="form-label fw-bold">
                                 <i class="fas fa-link text-primary"></i> Related Links (Optional)
@@ -113,22 +167,24 @@
                             </small>
                         </div>
 
-                        
                         <div class="mb-4">
                             <label for="media" class="form-label fw-bold">
-                                <i class="fas fa-paperclip text-primary"></i> Attach files (optional)
+                                <i class="fas fa-photo-film text-primary"></i> Upload Pictures &amp; Videos (Optional)
                             </label>
                             <div class="form-control p-3 text-center" style="border: 2px dashed #dee2e6; cursor: pointer;" id="dropZone">
-                                <i class="fas fa-cloud-upload-alt" style="font-size: 2rem;" class="text-muted"></i>
-                                <p class="text-muted mt-2 mb-0">Drag and drop files here or click to browse</p>
-                                <small class="text-muted">JPG, PNG, WebP, GIF, DOC/DOCX, PDF, TXT — max 5&nbsp;MB each</small>
+                                <i class="fas fa-cloud-upload-alt text-primary" style="font-size: 2.2rem;"></i>
+                                <p class="text-dark fw-semibold mt-2 mb-0">Drag and drop pictures or videos here, or click to browse</p>
+                                <small class="text-muted">Add up to 10 files: pictures, videos, documents — max 50&nbsp;MB each and 100&nbsp;MB total. Selecting or dropping more files adds them to your current selection.</small>
                                 <input 
                                     type="file" 
                                     id="media" 
                                     name="media[]" 
                                     class="form-control d-none" 
                                     multiple 
-                                    accept=".jpg,.jpeg,.png,.webp,.gif,.doc,.docx,.pdf,.txt,image/jpeg,image/png,image/webp,image/gif,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain">
+                                    accept=".jpg,.jpeg,.jpe,.jfif,.png,.webp,.gif,.avif,.bmp,.heic,.heif,.tif,.tiff,.mp4,.mov,.webm,.ogg,.avi,.mkv,.wmv,.m4v,.3gp,.doc,.docx,.pdf,.txt,image/*,video/*,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain">
+                            </div>
+                            <div id="mediaUploadMessage" class="form-text mt-2" role="status" aria-live="polite">
+                                You can choose files more than once; each selection will be added to the list below.
                             </div>
                             <div id="mediaPreview" class="mt-3"></div>
                         </div>
@@ -189,6 +245,9 @@ function createLinksContainer() {
 const dropZone = document.getElementById('dropZone');
 const mediaInput = document.getElementById('media');
 const mediaPreview = document.getElementById('mediaPreview');
+const mediaUploadMessage = document.getElementById('mediaUploadMessage');
+let selectedMediaFiles = [];
+let mediaPreviewObjectUrls = [];
 const contentTypeInputs = document.querySelectorAll('input[name="submission_type"]');
 const articleTitleGroup = document.getElementById('articleTitleGroup');
 const articleTitleInput = document.getElementById('articleTitle');
@@ -218,7 +277,125 @@ function updateContentTypeFields() {
 contentTypeInputs.forEach((input) => input.addEventListener('change', updateContentTypeFields));
 updateContentTypeFields();
 
-dropZone.addEventListener('click', () => mediaInput.click());
+const draftProvider = document.getElementById('draftProvider');
+const availableProvider = Array.from(draftProvider.options).find((option) => !option.disabled);
+if (availableProvider) draftProvider.value = availableProvider.value;
+
+function applyGeneratedDraft(data) {
+    const typeInput = document.querySelector(`input[name="submission_type"][value="${data.submission_type}"]`);
+    if (typeInput && !typeInput.checked) {
+        typeInput.checked = true;
+        typeInput.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    contentInput.value = data.original_caption;
+    if (data.submission_type === 'website_article') {
+        articleTitleInput.value = data.article_title || '';
+    }
+}
+
+document.getElementById('generateDraftButton').addEventListener('click', async (event) => {
+    const prompt = document.getElementById('draftPrompt').value.trim();
+    const message = document.getElementById('draftMessage');
+    const button = event.currentTarget;
+    const startingContent = contentInput.value;
+    const startingTitle = articleTitleInput.value;
+    const startingType = document.querySelector('input[name="submission_type"]:checked').value;
+    if (prompt.length < 10) {
+        message.className = 'alert alert-warning mt-3 mb-0 py-2';
+        message.textContent = 'Add a few details about the event before asking AI to draft the content.';
+        document.getElementById('draftPrompt').focus();
+        return;
+    }
+
+    button.disabled = true;
+    const originalButtonContent = button.innerHTML;
+    button.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Generating…';
+    message.className = 'alert alert-info mt-3 mb-0 py-2';
+    message.textContent = 'Draft queued. It may take a few minutes for a local model; you can keep writing while it works.';
+
+    try {
+        const response = await fetch('/api/submissions/generate-draft', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content
+            },
+            body: JSON.stringify({
+                submission_type: document.querySelector('input[name="submission_type"]:checked').value,
+                prompt,
+                llm_provider: draftProvider.value,
+                tone: document.getElementById('draftTone').value
+            })
+        });
+        const request = await response.json().catch(() => null);
+        if (response.status !== 202 || !request?.request_id) {
+            const errors = request?.errors ? Object.values(request.errors).flat().join(' ') : '';
+            throw new Error(errors || request?.message || 'Could not start AI drafting. Write your submission manually.');
+        }
+
+        let result = null;
+        for (let attempt = 0; attempt < 190; attempt++) {
+            await new Promise((resolve) => window.setTimeout(resolve, 2000));
+            const statusResponse = await fetch(`/api/submissions/generate-draft/${encodeURIComponent(request.request_id)}`, {
+                credentials: 'same-origin',
+                headers: { 'Accept': 'application/json' }
+            });
+            const status = await statusResponse.json().catch(() => null);
+            if (!statusResponse.ok || !status || !['queued', 'running', 'completed', 'failed'].includes(status.status)) {
+                throw new Error(status?.message || 'Could not check the draft status. You can continue writing manually.');
+            }
+            if (status.status === 'running') {
+                message.textContent = 'The AI model is writing your draft. You can continue editing; your changes will be preserved.';
+            }
+            if (status.status === 'completed' || status.status === 'failed') {
+                result = status.result;
+                break;
+            }
+        }
+
+        if (!result) throw new Error('Draft generation is taking longer than expected. You can continue writing manually.');
+        if (!result.success) throw new Error(result.message || 'AI drafting is unavailable. Write your submission manually.');
+
+        message.className = 'alert alert-success mt-3 mb-0 py-2';
+        const contentChangedWhileWaiting = contentInput.value !== startingContent
+            || articleTitleInput.value !== startingTitle
+            || document.querySelector('input[name="submission_type"]:checked').value !== startingType;
+
+        if (contentChangedWhileWaiting) {
+            message.textContent = 'Draft generated. Your edits were kept; apply the AI draft only if you want to replace them. ';
+            const applyButton = document.createElement('button');
+            applyButton.type = 'button';
+            applyButton.className = 'btn btn-sm btn-outline-success ms-2';
+            applyButton.textContent = 'Apply AI draft';
+            applyButton.addEventListener('click', () => {
+                applyGeneratedDraft(result.data);
+                message.textContent = 'Draft applied. Review and edit it before submitting.';
+                contentInput.focus();
+            }, { once: true });
+            message.appendChild(applyButton);
+        } else {
+            applyGeneratedDraft(result.data);
+            message.textContent = 'Draft generated. Review and edit it before submitting.';
+            contentInput.focus();
+        }
+    } catch (error) {
+        message.className = 'alert alert-warning mt-3 mb-0 py-2';
+        message.textContent = error.message === 'Failed to fetch'
+            ? 'Could not reach the AI service. You can still write the submission manually.'
+            : error.message || 'AI drafting is unavailable. You can still write the submission manually.';
+        contentInput.focus();
+    } finally {
+        button.disabled = false;
+        button.innerHTML = originalButtonContent;
+    }
+});
+
+dropZone.addEventListener('click', (event) => {
+    if (event.target !== mediaInput) mediaInput.click();
+});
 
 dropZone.addEventListener('dragover', (e) => {
     e.preventDefault();
@@ -234,16 +411,72 @@ dropZone.addEventListener('dragleave', () => {
 dropZone.addEventListener('drop', (e) => {
     e.preventDefault();
     dropZone.style.borderColor = '#dee2e6';
-    const dt = new DataTransfer();
-    Array.from(e.dataTransfer.files).forEach((f) => dt.items.add(f));
-    mediaInput.files = dt.files;
-    updateMediaPreview();
+    addMediaFiles(Array.from(e.dataTransfer.files));
 });
 
-mediaInput.addEventListener('change', updateMediaPreview);
+mediaInput.addEventListener('change', () => addMediaFiles(Array.from(mediaInput.files)));
 
-const ALLOWED_MEDIA_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif', 'doc', 'docx', 'pdf', 'txt']);
-const MAX_MEDIA_BYTES = 5 * 1024 * 1024;
+const ALLOWED_MEDIA_EXT = new Set(['jpg', 'jpeg', 'jpe', 'jfif', 'png', 'webp', 'gif', 'avif', 'bmp', 'heic', 'heif', 'tif', 'tiff', 'mp4', 'mov', 'webm', 'ogg', 'avi', 'mkv', 'wmv', 'm4v', '3gp', 'doc', 'docx', 'pdf', 'txt']);
+const PREVIEWABLE_IMAGE_EXT = new Set(['jpg', 'jpeg', 'jpe', 'jfif', 'png', 'webp', 'gif', 'avif', 'bmp']);
+const PREVIEWABLE_VIDEO_EXT = new Set(['mp4', 'mov', 'webm', 'ogg', 'avi', 'mkv', 'wmv', 'm4v', '3gp']);
+const MAX_MEDIA_BYTES = 50 * 1024 * 1024;
+const MAX_MEDIA_TOTAL_BYTES = 100 * 1024 * 1024;
+const MAX_MEDIA_FILES = 10;
+
+function setMediaMessage(text, kind = 'muted') {
+    mediaUploadMessage.className = `form-text mt-2 text-${kind}`;
+    mediaUploadMessage.textContent = text;
+}
+
+function syncMediaInput() {
+    const dataTransfer = new DataTransfer();
+    selectedMediaFiles.forEach((file) => dataTransfer.items.add(file));
+    mediaInput.files = dataTransfer.files;
+}
+
+function addMediaFiles(filesToAdd) {
+    const additions = filesToAdd.filter((file) => !selectedMediaFiles.some((selected) =>
+        selected.name === file.name
+        && selected.size === file.size
+        && selected.lastModified === file.lastModified
+    ));
+
+    for (const file of additions) {
+        if (!ALLOWED_MEDIA_EXT.has(fileExtension(file.name))) {
+            setMediaMessage(`Unsupported file type: ${file.name}`, 'danger');
+            syncMediaInput();
+            return;
+        }
+        if (file.size > MAX_MEDIA_BYTES) {
+            setMediaMessage(`${file.name} exceeds the 50 MB per-file limit.`, 'danger');
+            syncMediaInput();
+            return;
+        }
+    }
+
+    const candidate = [...selectedMediaFiles, ...additions];
+    const totalBytes = candidate.reduce((total, file) => total + file.size, 0);
+    if (candidate.length > MAX_MEDIA_FILES) {
+        setMediaMessage(`You can attach up to ${MAX_MEDIA_FILES} files. Remove a file before adding more.`, 'danger');
+        syncMediaInput();
+        return;
+    }
+    if (totalBytes > MAX_MEDIA_TOTAL_BYTES) {
+        setMediaMessage('Attachments cannot exceed 100 MB total. Remove a file before adding more.', 'danger');
+        syncMediaInput();
+        return;
+    }
+
+    selectedMediaFiles = candidate;
+    syncMediaInput();
+    updateMediaPreview();
+    setMediaMessage(
+        selectedMediaFiles.length
+            ? `${selectedMediaFiles.length} file${selectedMediaFiles.length === 1 ? '' : 's'} selected (${formatBytes(totalBytes)} of 100 MB).`
+            : 'No files selected.',
+        'muted'
+    );
+}
 
 function fileExtension(name) {
     const i = name.lastIndexOf('.');
@@ -265,37 +498,45 @@ function escapeHtml(str) {
 }
 
 function updateMediaPreview() {
+    mediaPreviewObjectUrls.forEach((url) => URL.revokeObjectURL(url));
+    mediaPreviewObjectUrls = [];
     mediaPreview.innerHTML = '';
-    const files = mediaInput.files;
+    const files = selectedMediaFiles;
     
     if (files.length === 0) return;
 
     const preview = document.createElement('div');
     preview.className = 'row g-2';
     
-    const imageExts = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif']);
-
     Array.from(files).forEach((file, index) => {
         const col = document.createElement('div');
         col.className = 'col-md-3';
         const ext = fileExtension(file.name);
 
         const removeBtn = `
-            <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0" onclick="removeMedia(${index})">
+            <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-1 z-3" onclick="removeMedia(${index})">
                 <i class="fas fa-times"></i>
             </button>`;
 
-        if (imageExts.has(ext)) {
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                col.innerHTML = `
+        if (PREVIEWABLE_IMAGE_EXT.has(ext)) {
+            const objectUrl = URL.createObjectURL(file);
+            mediaPreviewObjectUrls.push(objectUrl);
+            col.innerHTML = `
                 <div class="position-relative border rounded overflow-hidden bg-light" style="height: 120px;">
-                    <img src="${e.target.result}" class="img-fluid w-100 h-100" style="object-fit: cover;">
+                    <img src="${objectUrl}" class="img-fluid w-100 h-100" style="object-fit: cover;" alt="${escapeHtml(file.name)}">
                     ${removeBtn}
                 </div>
-                <small class="text-muted text-truncate d-block mt-1" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</small>`;
-            };
-            reader.readAsDataURL(file);
+                <small class="text-muted text-truncate d-block mt-1" title="${escapeHtml(file.name)}">${escapeHtml(file.name)} (${formatBytes(file.size)})</small>`;
+        } else if (PREVIEWABLE_VIDEO_EXT.has(ext)) {
+            const blobUrl = URL.createObjectURL(file);
+            mediaPreviewObjectUrls.push(blobUrl);
+            col.innerHTML = `
+                <div class="position-relative border rounded overflow-hidden bg-dark d-flex align-items-center justify-content-center" style="height: 120px;">
+                    <video src="${blobUrl}" preload="metadata" style="max-height: 120px; max-width: 100%; object-fit: contain;"></video>
+                    <span class="position-absolute bottom-0 start-0 m-1 badge bg-dark bg-opacity-75"><i class="fas fa-video me-1"></i>${ext.toUpperCase()}</span>
+                    ${removeBtn}
+                </div>
+                <small class="text-muted text-truncate d-block mt-1" title="${escapeHtml(file.name)}">${escapeHtml(file.name)} (${formatBytes(file.size)})</small>`;
         } else {
             col.innerHTML = `
                 <div class="position-relative border rounded p-2 bg-light d-flex flex-column justify-content-center" style="height: 120px;">
@@ -312,29 +553,81 @@ function updateMediaPreview() {
 }
 
 function removeMedia(index) {
-    const files = Array.from(mediaInput.files);
-    files.splice(index, 1);
-    const dt = new DataTransfer();
-    files.forEach(f => dt.items.add(f));
-    mediaInput.files = dt.files;
+    selectedMediaFiles.splice(index, 1);
+    syncMediaInput();
     updateMediaPreview();
+    const totalBytes = selectedMediaFiles.reduce((total, file) => total + file.size, 0);
+    setMediaMessage(
+        selectedMediaFiles.length
+            ? `${selectedMediaFiles.length} file${selectedMediaFiles.length === 1 ? '' : 's'} selected (${formatBytes(totalBytes)} of 100 MB).`
+            : 'No files selected.',
+        'muted'
+    );
+}
+
+const submissionFeedback = document.getElementById('submissionFeedback');
+let submissionFeedbackTimer;
+
+function clearSubmissionFeedback() {
+    window.clearTimeout(submissionFeedbackTimer);
+    submissionFeedback.className = 'alert d-none mb-3';
+    submissionFeedback.replaceChildren();
+}
+
+function showSubmissionFeedback(kind, title, text, timeout = 10000) {
+    clearSubmissionFeedback();
+    submissionFeedback.className = `alert alert-${kind} alert-dismissible fade show mb-3`;
+
+    const icon = document.createElement('i');
+    icon.className = kind === 'success'
+        ? 'fas fa-check-circle me-2'
+        : kind === 'danger'
+            ? 'fas fa-ban me-2'
+            : 'fas fa-exclamation-triangle me-2';
+    icon.setAttribute('aria-hidden', 'true');
+
+    const heading = document.createElement('strong');
+    heading.textContent = title;
+
+    const message = document.createElement('p');
+    message.className = 'mb-0 mt-1';
+    message.textContent = text;
+
+    const closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.className = 'btn-close';
+    closeButton.setAttribute('aria-label', 'Dismiss message');
+    closeButton.addEventListener('click', clearSubmissionFeedback);
+
+    submissionFeedback.append(icon, heading, message, closeButton);
+    submissionFeedback.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+    submissionFeedbackTimer = window.setTimeout(clearSubmissionFeedback, timeout);
 }
 
 document.getElementById('submissionForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    clearSubmissionFeedback();
     
     const form = e.target;
     const formData = new FormData(form);
+    const linkInputs = Array.from(form.querySelectorAll('input[name="links[]"]'));
+    formData.delete('links[]');
+    linkInputs
+        .map((input) => input.value.trim())
+        .filter(Boolean)
+        .forEach((link) => formData.append('links[]', link));
 
-    const mediaFiles = mediaInput.files ? Array.from(mediaInput.files) : [];
+    const mediaFiles = selectedMediaFiles;
+    if (mediaFiles.length === 0) formData.delete('media[]');
     for (const f of mediaFiles) {
         const ext = fileExtension(f.name);
         if (!ALLOWED_MEDIA_EXT.has(ext)) {
-            alert('Each file must be one of: JPG, PNG, WebP, GIF, DOC, DOCX, PDF, TXT. Rejected: ' + f.name);
+            showSubmissionFeedback('danger', 'Unsupported file', 'Choose a supported picture, video, or document. Rejected: ' + f.name);
             return;
         }
         if (f.size > MAX_MEDIA_BYTES) {
-            alert('Each file must be at most 5 MB. Too large: ' + f.name + ' (' + formatBytes(f.size) + ')');
+            showSubmissionFeedback('danger', 'File is too large', 'Each attachment must be 50 MB or smaller. Too large: ' + f.name + ' (' + formatBytes(f.size) + ')');
             return;
         }
     }
@@ -353,32 +646,44 @@ document.getElementById('submissionForm').addEventListener('submit', async (e) =
             }
         });
         
-        const data = await response.json();
+        const responseBody = await response.text();
+        let data = {};
+        try {
+            data = responseBody ? JSON.parse(responseBody) : {};
+        } catch {
+            data = {};
+        }
         
-        if (data.success) {
-            const alert = document.createElement('div');
-            alert.className = 'alert alert-success alert-dismissible fade show';
-            alert.innerHTML = `
-                <i class="fas fa-check-circle"></i> <strong>Success!</strong> Your submission has been sent to the selected team for review.
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-            `;
-            form.parentElement.insertBefore(alert, form);
+        if (response.ok && data.success) {
+            showSubmissionFeedback('success', 'Submission received', 'Your content has been sent to the selected team for review.', 3000);
 
             form.reset();
-            mediaPreview.innerHTML = '';
+            selectedMediaFiles = [];
+            mediaInput.value = '';
+            updateMediaPreview();
+            setMediaMessage('You can choose files more than once; each selection will be added to the list below.');
             updateContentTypeFields();
 
             setTimeout(() => {
                 window.location.href = "{{ route(auth()->user()->isDepartment() ? 'dashboard' : 'org.dashboard') }}";
-            }, 2000);
+            }, 2200);
         } else {
-            const validationErrors = data.errors ? Object.values(data.errors).flat().join(' ') : '';
-            alert('Error: ' + (validationErrors || data.message || 'Submission failed.'));
+            const isDuplicate = data.error === 'DuplicateContentDetected';
+            const validationMessage = data.errors ? Object.values(data.errors).flat().join(' ') : '';
+            const message = response.status === 413
+                ? 'The upload exceeds the server request-size limit. Reduce the attachment size or increase the PHP and web-server upload limits.'
+                : validationMessage || data.reason || data.message || 'The server returned an invalid response. Your submission was not confirmed.';
+            showSubmissionFeedback(
+                isDuplicate ? 'danger' : 'warning',
+                isDuplicate ? 'Submission needs revision' : 'Could not submit',
+                message
+            );
+
             submitBtn.disabled = false;
             submitBtn.innerHTML = '<i class="fas fa-paper-plane"></i> Submit for Review';
         }
     } catch (error) {
-        alert('Error submitting form: ' + error.message);
+        showSubmissionFeedback('danger', 'Connection error', 'Could not reach the server. Check your connection and try again.');
         submitBtn.disabled = false;
         submitBtn.innerHTML = '<i class="fas fa-paper-plane"></i> Submit for Review';
     }
