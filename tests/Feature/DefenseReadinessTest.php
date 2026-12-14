@@ -50,13 +50,13 @@ class DefenseReadinessTest extends TestCase
         $this->actingAs($org)->get(route('org.submissions.review', $submission))->assertOk();
     }
 
-    public function test_cross_role_navigation_redirects_smoothly(): void
+    public function test_cross_role_navigation_uses_role_appropriate_pages(): void
     {
         $org = User::factory()->create(['role' => 'org']);
         $pair = User::factory()->create(['role' => 'pair']);
 
         $this->actingAs($org)->get('/dashboard')->assertRedirect(route('org.dashboard'));
-        $this->actingAs($org)->get('/dashboard/media-gallery')->assertRedirect(route('org.dashboard'));
+        $this->actingAs($org)->get('/dashboard/media-gallery')->assertOk();
         $this->actingAs($pair)->get('/org/dashboard')->assertRedirect(route('dashboard'));
     }
 

@@ -10,13 +10,7 @@ use Illuminate\Support\Facades\Log;
 
 class SubmissionLifecycleService
 {
-    /**
-     * Valid state transitions.
-     *
-     * Department-routed submissions must be approved by the Department Head
-     * (dept_approved) before moving to PAIR (under_peer_review).
-     * Admin, PAIR and Department may Reject; a rejection is final (no further transitions).
-     */
+   
     private const TRANSITIONS = [
         'submitted'          => ['dept_approved', 'under_peer_review', 'rejected'],
         'dept_approved'      => ['under_peer_review', 'rejected'],
@@ -27,10 +21,7 @@ class SubmissionLifecycleService
         'posted'             => [],
     ];
 
-    /**
-     * Allowed target statuses per role.
-     * Admin, PAIR and Department can reject; org users can only approve or request revisions.
-     */
+   
     private const ROLE_TARGETS = [
         'admin'      => ['dept_approved', 'approved', 'rejected', 'revised', 'posted'],
         'pair'       => ['approved', 'rejected', 'revised', 'posted'],

@@ -82,6 +82,8 @@
             </div>
         </div>
 
+        <x-submission-lifecycle-tracker-card :submission="$submission" />
+
         @php
             $similarity = \App\Services\ContentSimilarityChecker::check(
                 $submission->original_caption,
