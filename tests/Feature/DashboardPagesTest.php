@@ -9,6 +9,7 @@ use App\Support\SubmissionMedia;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Vite;
 use Tests\TestCase;
 
 class DashboardPagesTest extends TestCase
@@ -95,6 +96,8 @@ class DashboardPagesTest extends TestCase
 
     public function test_guest_auth_pages_use_built_local_assets_instead_of_cdns(): void
     {
+        Vite::useHotFile(storage_path('framework/testing-vite-hot'));
+
         foreach ([route('login'), route('register')] as $route) {
             $this->get($route)
                 ->assertOk()
