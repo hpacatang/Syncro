@@ -158,11 +158,12 @@ class UserController extends Controller
             'email' => 'required|email|max:255|unique:users,email',
             'department_id' => 'required|exists:departments,id',
             'verification_document' => 'required|image|mimes:jpg,jpeg,png,webp|max:5120',
-            'password' => 'required|string|min:6',
+            'password' => 'required|string|min:8',
             'password2' => 'required|string|same:password',
         ]);
 
-        $documentPath = $request->file('verification_document')->store('account-verification', 'local');
+        $documentDisk = filled(config('filesystems.disks.supabase.key')) ? 'supabase' : 'local';
+        $documentPath = $request->file('verification_document')->store('registration', $documentDisk);
         if (! $documentPath) {
             return back()->withInput()->withErrors([
                 'verification_document' => 'The verification image could not be saved. Please try again.',
@@ -170,7 +171,7 @@ class UserController extends Controller
         }
 
         try {
-            DB::transaction(function () use ($validated, $documentPath): void {
+            DB::transaction(function () use ($validated, $documentPath, $documentDisk): void {
                 User::create([
                     'name' => $validated['name'],
                     'profile_name' => $validated['profile_name'],
@@ -180,11 +181,16 @@ class UserController extends Controller
                     'account_status' => 'pending',
                     'department_id' => $validated['department_id'],
                     'verification_document_path' => $documentPath,
+                    'verification_document_disk' => $documentDisk,
                 ]);
             });
         } catch (\Throwable $exception) {
-            if (! Storage::disk('local')->delete($documentPath)) {
-                report(new \RuntimeException('Unable to remove verification image after registration failed.'));
+            try {
+                if (! Storage::disk($documentDisk)->delete($documentPath)) {
+                    report(new \RuntimeException('Unable to remove verification image after registration failed.'));
+                }
+            } catch (\Throwable $cleanupException) {
+                report($cleanupException);
             }
 
             throw $exception;

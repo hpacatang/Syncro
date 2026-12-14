@@ -160,7 +160,7 @@ The local example uses Laravel's `public` disk. For Supabase Storage, configure 
 
 Submissions accept up to 10 attachments, 50 MB each, and 100 MB total. The PHP upload limits and web server request-body limit must allow the intended upload size. `public/.user.ini` applies only to PHP-FPM/FastCGI configurations that honor per-directory overrides; local `php artisan serve` uses the CLI `php.ini` reported by `php --ini`.
 
-Account-verification images are stored on Laravel's private `local` disk (`storage/app/private`), not in the public media bucket. Production deployments must retain this private directory on durable storage and keep it inaccessible to direct web requests; administrators view pending applicants' images through an authenticated route.
+When Supabase Storage is configured, account-verification images are uploaded to the `registration/` folder in the configured bucket, and the disk and object path are stored with the applicant. Without Supabase configuration, they use Laravel's private `local` disk (`storage/app/private`). Administrators view pending applicants' images through an authenticated route. Keep verification objects out of public URLs; a public Supabase bucket makes every object in it publicly retrievable by its URL.
 
 ## Contribution guide
 

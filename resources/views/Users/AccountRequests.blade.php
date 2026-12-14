@@ -37,22 +37,16 @@
                             <td>{{ $user->department?->displayName() ?? '—' }}</td>
                             <td>
                                 @if($user->verification_document_path)
-                                    <a
-                                        href="{{ route('account-requests.verification-document', $user) }}"
-                                        target="_blank"
-                                        rel="noopener"
-                                        aria-label="View school verification image for {{ $user->displayName() }}"
+                                    <button
+                                        type="button"
+                                        class="btn btn-sm btn-outline-primary"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#verificationPreviewModal"
+                                        data-verification-url="{{ route('account-requests.verification-document', $user) }}"
+                                        data-verification-name="{{ $user->displayName() }}"
                                     >
-                                        <img
-                                            src="{{ route('account-requests.verification-document', $user) }}"
-                                            alt="School affiliation document for {{ $user->displayName() }}"
-                                            class="rounded border"
-                                            width="72"
-                                            height="52"
-                                            style="object-fit: cover;"
-                                            loading="lazy">
-                                        <span class="visually-hidden">View verification image</span>
-                                    </a>
+                                        <i class="bi bi-eye me-1" aria-hidden="true"></i>Preview image
+                                    </button>
                                 @else
                                     <span class="text-muted">Not provided</span>
                                 @endif
@@ -81,5 +75,81 @@
             <div class="card-footer">{{ $users->links() }}</div>
         @endif
     </div>
+
+    <div class="modal fade" id="verificationPreviewModal" tabindex="-1" aria-labelledby="verificationPreviewModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header">
+                    <div>
+                        <h5 class="modal-title fw-semibold" id="verificationPreviewModalLabel">School verification</h5>
+                        <div class="small text-muted" id="verificationPreviewApplicant"></div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close preview"></button>
+                </div>
+                <div class="modal-body text-center p-3 p-md-4">
+                    <div id="verificationPreviewLoading" class="py-5 text-muted" role="status" aria-live="polite">
+                        <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading image…
+                    </div>
+                    <img
+                        id="verificationPreviewImage"
+                        class="img-fluid rounded d-none"
+                        alt=""
+                        style="max-height: 75vh; object-fit: contain;">
+                    <div id="verificationPreviewError" class="alert alert-danger d-none mb-0" role="alert">
+                        The verification image could not be loaded. Close this window and try again.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
+
+@push('scripts')
+    <script>
+        (() => {
+            const modal = document.getElementById('verificationPreviewModal');
+            const image = document.getElementById('verificationPreviewImage');
+            const loading = document.getElementById('verificationPreviewLoading');
+            const error = document.getElementById('verificationPreviewError');
+            const applicant = document.getElementById('verificationPreviewApplicant');
+
+            if (!modal || !image || !loading || !error || !applicant) return;
+
+            modal.addEventListener('show.bs.modal', (event) => {
+                const trigger = event.relatedTarget;
+                const imageUrl = trigger?.dataset.verificationUrl;
+                if (!imageUrl) {
+                    loading.classList.add('d-none');
+                    error.classList.remove('d-none');
+                    return;
+                }
+
+                image.classList.add('d-none');
+                error.classList.add('d-none');
+                loading.classList.remove('d-none');
+                applicant.textContent = trigger.dataset.verificationName || '';
+                image.alt = 'School affiliation document for ' + applicant.textContent;
+                image.onload = () => {
+                    loading.classList.add('d-none');
+                    image.classList.remove('d-none');
+                };
+                image.onerror = () => {
+                    loading.classList.add('d-none');
+                    error.classList.remove('d-none');
+                };
+                image.src = imageUrl;
+            });
+
+            modal.addEventListener('hidden.bs.modal', () => {
+                image.onload = null;
+                image.onerror = null;
+                image.removeAttribute('src');
+                image.classList.add('d-none');
+                loading.classList.remove('d-none');
+                error.classList.add('d-none');
+                applicant.textContent = '';
+            });
+        })();
+    </script>
+@endpush
 @endsection
