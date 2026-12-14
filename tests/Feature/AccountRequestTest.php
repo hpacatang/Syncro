@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\Department;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class AccountRequestTest extends TestCase
@@ -13,13 +15,15 @@ class AccountRequestTest extends TestCase
 
     public function test_public_registration_creates_a_pending_account_that_cannot_sign_in(): void
     {
+        Storage::fake('local');
         $department = $this->createDepartment();
 
         $this->post(route('store'), [
             'name' => 'new-student',
-            'profile_name' => 'New Student',
+            'profile_name' => 'Engineering Student Council',
             'email' => 'new-student@example.test',
             'department_id' => $department->id,
+            'verification_document' => UploadedFile::fake()->image('study-load.jpg'),
             'password' => 'password123',
             'password2' => 'password123',
         ])->assertRedirect(route('login'))
@@ -28,6 +32,8 @@ class AccountRequestTest extends TestCase
         $user = User::where('name', 'new-student')->firstOrFail();
         $this->assertSame('pending', $user->account_status);
         $this->assertSame('org', $user->role);
+        $this->assertSame('Engineering Student Council', $user->profile_name);
+        Storage::disk('local')->assertExists($user->verification_document_path);
 
         $this->post(route('authenticate'), [
             'name' => $user->name,
@@ -49,6 +55,7 @@ class AccountRequestTest extends TestCase
         $this->actingAs($admin)
             ->get(route('account-requests.index'))
             ->assertOk()
+            ->assertSee('accountRequestBadge', false)
             ->assertSee($user->name);
 
         $this->actingAs($admin)
@@ -64,6 +71,92 @@ class AccountRequestTest extends TestCase
         ])->assertRedirect(route('org.dashboard'));
 
         $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_admin_sidebar_badge_counts_pending_requests_and_request_table_shows_account_type(): void
+    {
+        $department = $this->createDepartment();
+        $pending = User::factory()->org()->create([
+            'account_status' => 'pending',
+            'department_id' => $department->id,
+        ]);
+        User::factory()->org()->create(['account_status' => 'approved']);
+        $admin = User::factory()->admin()->create();
+
+        $this->actingAs($admin)
+            ->getJson(route('account-requests.pending-count'))
+            ->assertOk()
+            ->assertExactJson(['count' => 1]);
+
+        $this->actingAs($admin)
+            ->get(route('account-requests.index'))
+            ->assertOk()
+            ->assertSee($pending->displayName())
+            ->assertSee('ACCOUNT TYPE')
+            ->assertSee('Student')
+            ->assertSee('School of Engineering');
+    }
+
+    public function test_admin_can_view_pending_account_verification_image_privately(): void
+    {
+        Storage::fake('local');
+        $documentPath = UploadedFile::fake()
+            ->image('study-load.png')
+            ->store('account-verification', 'local');
+        $pending = User::factory()->org()->create([
+            'account_status' => 'pending',
+            'verification_document_path' => $documentPath,
+        ]);
+        $admin = User::factory()->admin()->create();
+
+        $this->actingAs($admin)
+            ->get(route('account-requests.index'))
+            ->assertOk()
+            ->assertSee(route('account-requests.verification-document', $pending), false);
+
+        $this->actingAs($admin)
+            ->get(route('account-requests.verification-document', $pending))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png')
+            ->assertHeader('Content-Disposition', 'inline; filename='.basename($documentPath))
+            ->assertHeader('Cache-Control', 'max-age=0, no-store, private')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+
+        $pending->update(['account_status' => 'approved']);
+        $this->actingAs($admin)
+            ->get(route('account-requests.verification-document', $pending))
+            ->assertNotFound();
+
+        $submitter = User::factory()->org()->create();
+        $this->actingAs($submitter)
+            ->get(route('account-requests.verification-document', $pending))
+            ->assertRedirect(route('org.dashboard'));
+    }
+
+    public function test_registration_requires_a_supported_school_verification_image(): void
+    {
+        $department = $this->createDepartment();
+
+        $this->get(route('register'))
+            ->assertOk()
+            ->assertSee('Organization / display name')
+            ->assertDontSee('Your name')
+            ->assertSee('Proof of school affiliation')
+            ->assertSee('enctype="multipart/form-data"', false);
+
+        $this->from(route('register'))
+            ->post(route('store'), [
+                'name' => 'new-student',
+                'profile_name' => 'Student Organization',
+                'email' => 'new-student@example.test',
+                'department_id' => $department->id,
+                'password' => 'password123',
+                'password2' => 'password123',
+            ])
+            ->assertRedirect(route('register'))
+            ->assertSessionHasErrors('verification_document');
+
+        $this->assertDatabaseMissing('users', ['name' => 'new-student']);
     }
 
     public function test_login_uses_the_users_home_page_instead_of_a_stale_notifications_json_url(): void
@@ -115,6 +208,10 @@ class AccountRequestTest extends TestCase
 
         $this->actingAs($user)
             ->get(route('account-requests.index'))
+            ->assertRedirect(route('org.dashboard'));
+
+        $this->actingAs($user)
+            ->get(route('account-requests.pending-count'))
             ->assertRedirect(route('org.dashboard'));
     }
 

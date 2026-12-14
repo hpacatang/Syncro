@@ -17,6 +17,7 @@ class User extends Authenticatable
         'name',
         'profile_name',
         'profile_photo_path',
+        'verification_document_path',
         'email',
         'password',
         'role',
@@ -63,6 +64,11 @@ class User extends Authenticatable
     public function displayName(): string
     {
         return $this->profile_name ?: $this->name;
+    }
+
+    public function displayDepartmentName(): ?string
+    {
+        return $this->department?->name;
     }
 
     public function profilePhotoUrl(): ?string

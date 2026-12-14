@@ -19,6 +19,7 @@
             
             <div class="card shadow-sm border-0">
                 <div class="card-body p-4">
+                    <div id="submissionFeedback" class="alert d-none mb-3" role="alert" aria-live="assertive"></div>
                     <form id="submissionForm">
                         @csrf
                         
@@ -564,8 +565,49 @@ function removeMedia(index) {
     );
 }
 
+const submissionFeedback = document.getElementById('submissionFeedback');
+let submissionFeedbackTimer;
+
+function clearSubmissionFeedback() {
+    window.clearTimeout(submissionFeedbackTimer);
+    submissionFeedback.className = 'alert d-none mb-3';
+    submissionFeedback.replaceChildren();
+}
+
+function showSubmissionFeedback(kind, title, text, timeout = 10000) {
+    clearSubmissionFeedback();
+    submissionFeedback.className = `alert alert-${kind} alert-dismissible fade show mb-3`;
+
+    const icon = document.createElement('i');
+    icon.className = kind === 'success'
+        ? 'fas fa-check-circle me-2'
+        : kind === 'danger'
+            ? 'fas fa-ban me-2'
+            : 'fas fa-exclamation-triangle me-2';
+    icon.setAttribute('aria-hidden', 'true');
+
+    const heading = document.createElement('strong');
+    heading.textContent = title;
+
+    const message = document.createElement('p');
+    message.className = 'mb-0 mt-1';
+    message.textContent = text;
+
+    const closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.className = 'btn-close';
+    closeButton.setAttribute('aria-label', 'Dismiss message');
+    closeButton.addEventListener('click', clearSubmissionFeedback);
+
+    submissionFeedback.append(icon, heading, message, closeButton);
+    submissionFeedback.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+    submissionFeedbackTimer = window.setTimeout(clearSubmissionFeedback, timeout);
+}
+
 document.getElementById('submissionForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    clearSubmissionFeedback();
     
     const form = e.target;
     const formData = new FormData(form);
@@ -581,11 +623,11 @@ document.getElementById('submissionForm').addEventListener('submit', async (e) =
     for (const f of mediaFiles) {
         const ext = fileExtension(f.name);
         if (!ALLOWED_MEDIA_EXT.has(ext)) {
-            alert('Each file must be a valid picture, video, or document. Rejected: ' + f.name);
+            showSubmissionFeedback('danger', 'Unsupported file', 'Choose a supported picture, video, or document. Rejected: ' + f.name);
             return;
         }
         if (f.size > MAX_MEDIA_BYTES) {
-            alert('Each file must be at most 50 MB. Too large: ' + f.name + ' (' + formatBytes(f.size) + ')');
+            showSubmissionFeedback('danger', 'File is too large', 'Each attachment must be 50 MB or smaller. Too large: ' + f.name + ' (' + formatBytes(f.size) + ')');
             return;
         }
     }
@@ -613,13 +655,7 @@ document.getElementById('submissionForm').addEventListener('submit', async (e) =
         }
         
         if (response.ok && data.success) {
-            const alert = document.createElement('div');
-            alert.className = 'alert alert-success alert-dismissible fade show';
-            alert.innerHTML = `
-                <i class="fas fa-check-circle"></i> <strong>Success!</strong> Your submission has been sent to the selected team for review.
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-            `;
-            form.parentElement.insertBefore(alert, form);
+            showSubmissionFeedback('success', 'Submission received', 'Your content has been sent to the selected team for review.', 3000);
 
             form.reset();
             selectedMediaFiles = [];
@@ -630,29 +666,24 @@ document.getElementById('submissionForm').addEventListener('submit', async (e) =
 
             setTimeout(() => {
                 window.location.href = "{{ route(auth()->user()->isDepartment() ? 'dashboard' : 'org.dashboard') }}";
-            }, 2000);
+            }, 2200);
         } else {
             const isDuplicate = data.error === 'DuplicateContentDetected';
             const validationMessage = data.errors ? Object.values(data.errors).flat().join(' ') : '';
             const message = response.status === 413
                 ? 'The upload exceeds the server request-size limit. Reduce the attachment size or increase the PHP and web-server upload limits.'
                 : validationMessage || data.reason || data.message || 'The server returned an invalid response. Your submission was not confirmed.';
-            const alertBox = document.createElement('div');
-            alertBox.className = 'alert ' + (isDuplicate ? 'alert-danger' : 'alert-warning') + ' alert-dismissible fade show';
-            alertBox.innerHTML = `
-                <i class="fas ${isDuplicate ? 'fa-ban' : 'fa-exclamation-triangle'} me-2"></i>
-                <strong>${isDuplicate ? 'Submission Rejected (Duplicate / Similar Content Detected)' : 'Error'}</strong>
-                <p class="mb-0 mt-1">${escapeHtml(message)}</p>
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-            `;
-            form.parentElement.insertBefore(alertBox, form);
-            alertBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            showSubmissionFeedback(
+                isDuplicate ? 'danger' : 'warning',
+                isDuplicate ? 'Submission needs revision' : 'Could not submit',
+                message
+            );
 
             submitBtn.disabled = false;
             submitBtn.innerHTML = '<i class="fas fa-paper-plane"></i> Submit for Review';
         }
     } catch (error) {
-        alert('Could not submit the form. Check your connection and try again. ' + error.message);
+        showSubmissionFeedback('danger', 'Connection error', 'Could not reach the server. Check your connection and try again.');
         submitBtn.disabled = false;
         submitBtn.innerHTML = '<i class="fas fa-paper-plane"></i> Submit for Review';
     }

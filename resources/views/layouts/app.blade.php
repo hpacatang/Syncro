@@ -83,6 +83,14 @@
                             <span class="syncro-rail__link-bg" aria-hidden="true"></span>
                             <i class="bi {{ $item['icon'] }} syncro-rail__icon"></i>
                             <span class="syncro-rail__label">{{ $item['label'] }}</span>
+                            @if($item['route'] === 'account-requests.index')
+                                <span
+                                    id="accountRequestBadge"
+                                    class="badge rounded-pill bg-danger ms-auto d-none"
+                                    aria-live="polite"
+                                    title="Pending account requests"
+                                ></span>
+                            @endif
                         </a>
                     @endforeach
 
@@ -223,6 +231,39 @@
     });
 })();
 </script>
+@if(auth()->check() && auth()->user()->isAdmin())
+<script>
+(function () {
+    const badge = document.getElementById('accountRequestBadge');
+    if (!badge) return;
+
+    async function refreshPendingAccountRequests() {
+        try {
+            const response = await fetch(@json(route('account-requests.pending-count')), {
+                credentials: 'same-origin',
+                headers: { 'Accept': 'application/json' }
+            });
+            if (!response.ok) return;
+
+            const data = await response.json();
+            const count = Math.max(0, Number.parseInt(data.count, 10) || 0);
+            badge.textContent = count > 99 ? '99+' : String(count);
+            badge.title = count === 1 ? '1 pending account request' : count + ' pending account requests';
+            badge.setAttribute('aria-label', badge.title);
+            badge.classList.toggle('d-none', count === 0);
+        } catch (error) {
+            console.error('Could not refresh pending account request count.', error);
+        }
+    }
+
+    refreshPendingAccountRequests();
+    window.setInterval(refreshPendingAccountRequests, 45000);
+    document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') refreshPendingAccountRequests();
+    });
+})();
+</script>
+@endif
 <script>
 (function () {
     var toggle = document.getElementById('sidebarToggle');

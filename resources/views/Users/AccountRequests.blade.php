@@ -20,7 +20,9 @@
                         <th class="ps-3">APPLICANT</th>
                         <th>USERNAME</th>
                         <th>EMAIL</th>
+                        <th>ACCOUNT TYPE</th>
                         <th>SCHOOL / DEPARTMENT</th>
+                        <th>VERIFICATION</th>
                         <th>REQUESTED</th>
                         <th class="pe-3 text-end">DECISION</th>
                     </tr>
@@ -31,7 +33,30 @@
                             <td>{{ $user->displayName() }}</td>
                             <td><code>{{ $user->name }}</code></td>
                             <td>{{ $user->email }}</td>
+                            <td><span class="badge bg-light text-dark border">{{ $user->roleLabel() }}</span></td>
                             <td>{{ $user->department?->displayName() ?? '—' }}</td>
+                            <td>
+                                @if($user->verification_document_path)
+                                    <a
+                                        href="{{ route('account-requests.verification-document', $user) }}"
+                                        target="_blank"
+                                        rel="noopener"
+                                        aria-label="View school verification image for {{ $user->displayName() }}"
+                                    >
+                                        <img
+                                            src="{{ route('account-requests.verification-document', $user) }}"
+                                            alt="School affiliation document for {{ $user->displayName() }}"
+                                            class="rounded border"
+                                            width="72"
+                                            height="52"
+                                            style="object-fit: cover;"
+                                            loading="lazy">
+                                        <span class="visually-hidden">View verification image</span>
+                                    </a>
+                                @else
+                                    <span class="text-muted">Not provided</span>
+                                @endif
+                            </td>
                             <td><x-formatted-date :at="$user->created_at" /></td>
                             <td class="text-end">
                                 <form method="POST" action="{{ route('account-requests.approve', $user) }}" class="d-inline">
@@ -46,7 +71,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="text-center text-muted py-4">There are no pending account requests.</td>
+                            <td colspan="8" class="text-center text-muted py-4">There are no pending account requests.</td>
                         </tr>
                     @endforelse
                 </tbody>

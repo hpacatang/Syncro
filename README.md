@@ -4,7 +4,7 @@ Syncro is a Laravel application for an academic institution to collect, review, 
 
 ## What the application does
 
-- Accepts account requests and lets authorized staff approve or reject them.
+- Accepts account requests and lets authorized staff approve or reject them. Applicants provide an organization/display name and a school-affiliation image, which only administrators can view while the request is pending.
 - Supports student/organization (`org`) submitters, department reviewer accounts, PAIR reviewers, admins, and super admins.
 - Routes submissions to a submitter's department or PAIR.
 - Supports social media posts and website article drafts, with optional links and multiple media attachments.
@@ -159,6 +159,8 @@ Publishing supports text/link posts and one JPEG, PNG, GIF, BMP, or TIFF image u
 The local example uses Laravel's `public` disk. For Supabase Storage, configure `FILESYSTEM_DISK=supabase` and the `SUPABASE_S3_KEY`, `SUPABASE_S3_SECRET`, `SUPABASE_S3_REGION`, `SUPABASE_BUCKET`, `SUPABASE_S3_ENDPOINT`, and `SUPABASE_PUBLIC_BASE_URL` values. Keep bucket credentials private.
 
 Submissions accept up to 10 attachments, 50 MB each, and 100 MB total. The PHP upload limits and web server request-body limit must allow the intended upload size. `public/.user.ini` applies only to PHP-FPM/FastCGI configurations that honor per-directory overrides; local `php artisan serve` uses the CLI `php.ini` reported by `php --ini`.
+
+Account-verification images are stored on Laravel's private `local` disk (`storage/app/private`), not in the public media bucket. Production deployments must retain this private directory on durable storage and keep it inaccessible to direct web requests; administrators view pending applicants' images through an authenticated route.
 
 ## Contribution guide
 

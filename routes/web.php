@@ -13,6 +13,7 @@ use App\Http\Controllers\SubmissionLifecycleController;
 use App\Http\Controllers\SubmissionMediaController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\ResolutionLetterController;
+use App\Http\Controllers\AccountVerificationDocumentController;
 
 Route::get('/', function () {
     return redirect('login');
@@ -62,7 +63,9 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::middleware('role:super_admin,admin')->prefix('account-requests')->name('account-requests.')->group(function () {
+        Route::get('/pending-count', [UserManagementController::class, 'pendingAccountRequestCount'])->name('pending-count');
         Route::get('/', [UserManagementController::class, 'accountRequests'])->name('index');
+        Route::get('/{user}/verification-document', [AccountVerificationDocumentController::class, 'show'])->name('verification-document');
         Route::post('/{user}/approve', [UserManagementController::class, 'approveAccountRequest'])->name('approve');
         Route::post('/{user}/reject', [UserManagementController::class, 'rejectAccountRequest'])->name('reject');
     });

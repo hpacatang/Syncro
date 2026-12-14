@@ -325,7 +325,8 @@ class SubmissionContentEvaluationTest extends TestCase
             ->assertSee('Ollama (local)')
             ->assertSee('draftPrompt')
             ->assertSee('Generate draft')
-            ->assertSee('article_title');
+            ->assertSee('article_title')
+            ->assertSee('id="submissionFeedback"', false);
 
         $this->actingAs($reviewer)
             ->get(route('dashboard.submissions.review', $submission))
@@ -340,7 +341,7 @@ class SubmissionContentEvaluationTest extends TestCase
             ->assertOk()
             ->assertSee('Reviewed headline')
             ->assertSee('Reviewed article body')
-            ->assertSee('Verify names, dates, and claims')
+            ->assertSee('Edit the copy and confirm the details in the preview')
             ->assertSee('Website article preview')
             ->assertSee('data-preview-body-for="reviewBody"', false)
             ->assertSee('data-preview-title-for="reviewTitle"', false);
