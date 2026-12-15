@@ -108,7 +108,7 @@
             @elseif($wfStatus === 'revised')
                 <div class="alert alert-info py-2 mb-3">
                     <i class="bi bi-arrow-repeat me-1"></i>
-                    Your feedback has been <strong>sent to the review team</strong> for revision. We'll notify you when it's ready.
+                    The review team requested changes. Open the submission to update it and send it back for review.
                 </div>
             @else
                 <div class="alert alert-secondary py-2 mb-3">
@@ -119,7 +119,7 @@
 
             <a href="{{ route(auth()->user()->isOrg() ? 'org.submissions.review' : 'dashboard.submissions.review', $submission) }}"
                class="btn btn-outline-primary w-100 btn-sm {{ $isAwaitingOrgReview ? 'mt-1' : '' }}">
-                <i class="bi bi-arrow-up-right-square me-1"></i> Open Full Review Page
+                <i class="bi bi-arrow-up-right-square me-1"></i>{{ $wfStatus === 'revised' ? 'Edit and resubmit' : 'Open Full Review Page' }}
             </a>
 
         @elseif($isStaff && $wfStatus === 'rejected')

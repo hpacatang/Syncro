@@ -197,6 +197,11 @@
                                             <td>
                                                 <div class="d-flex flex-wrap gap-1">
                                                     <x-view-action-link :href="route('org.submissions.review', $submission)" :title="__('View details')" />
+                                                    @if($submission->workflow_status === 'revised')
+                                                        <a href="{{ route('org.submissions.review', $submission) }}" class="btn btn-sm btn-warning">
+                                                            <i class="bi bi-pencil-square me-1"></i> Edit and resubmit
+                                                        </a>
+                                                    @endif
                                                     @if($needsReview)
                                                         <button class="btn btn-sm btn-warning"
                                                             title="Quick Review"

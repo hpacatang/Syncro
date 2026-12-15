@@ -131,21 +131,69 @@
                     </div>
                 </div>
                 <div class="card-body">
-                    @if($submission->isWebsiteArticle())
-                        <h6 class="text-muted small text-uppercase">Submitted headline</h6>
-                        <h4 class="mb-3">{{ $submission->article_title }}</h4>
-                        <h6 class="text-muted small text-uppercase">Original article body</h6>
+                    @if(auth()->user()->canSubmitPosts()
+                        && (int) $submission->user_id === (int) auth()->id()
+                        && $submission->workflow_status === 'revised')
+                        <div class="alert alert-warning" role="status">
+                            <strong>Revision requested.</strong>
+                            Review the feedback, update your submission, and send it back to the review team.
+                            @if($submission->org_review_notes)
+                                <div class="mt-2"><strong>Reviewer feedback:</strong> {{ $submission->org_review_notes }}</div>
+                            @endif
+                        </div>
+                        <form id="submitterRevisionForm">
+                            @csrf
+                            @if($submission->isWebsiteArticle())
+                                <div class="mb-3">
+                                    <label for="revisionArticleTitle" class="form-label fw-semibold">Article headline</label>
+                                    <input
+                                        id="revisionArticleTitle"
+                                        name="article_title"
+                                        type="text"
+                                        class="form-control"
+                                        maxlength="255"
+                                        value="{{ $submission->article_title }}"
+                                        required>
+                                    <div class="invalid-feedback" data-error-for="article_title"></div>
+                                </div>
+                            @endif
+                            <div class="mb-3">
+                                <label for="revisionCaption" class="form-label fw-semibold">
+                                    {{ $submission->isWebsiteArticle() ? 'Article body' : 'Social media post' }}
+                                </label>
+                                <textarea
+                                    id="revisionCaption"
+                                    name="original_caption"
+                                    class="form-control"
+                                    rows="10"
+                                    maxlength="{{ $submission->isWebsiteArticle() ? \App\Models\Submission::WEBSITE_ARTICLE_CONTENT_MAX : \App\Models\Submission::SOCIAL_MEDIA_CONTENT_MAX }}"
+                                    required>{{ $submission->original_caption }}</textarea>
+                                <div class="invalid-feedback" data-error-for="original_caption"></div>
+                            </div>
+                            <div id="submitterRevisionMessage" class="small mb-2" role="status" aria-live="polite"></div>
+                            <button type="submit" class="btn btn-primary" id="submitterRevisionButton">
+                                <i class="bi bi-send me-1"></i> Save and resubmit
+                            </button>
+                        </form>
                     @else
-                        <h6 class="text-muted small text-uppercase">Original social media post</h6>
+                        @if($submission->isWebsiteArticle())
+                            <h6 class="text-muted small text-uppercase">Submitted headline</h6>
+                            <h4 class="mb-3">{{ $submission->article_title }}</h4>
+                            <h6 class="text-muted small text-uppercase">Original article body</h6>
+                        @else
+                            <h6 class="text-muted small text-uppercase">Original social media post</h6>
+                        @endif
+                        <p class="mb-4" style="white-space: pre-line">{{ $submission->original_caption }}</p>
                     @endif
-                    <p class="mb-4" style="white-space: pre-line">{{ $submission->original_caption }}</p>
-                    @if($submission->enhanced_caption)
+                    @if($submission->enhanced_caption && $submission->workflow_status !== 'revised')
                         <h6 class="text-muted small text-uppercase">Review team revision</h6>
                         @if($submission->isWebsiteArticle())
                             <h4 class="mb-3">{{ $submission->enhanced_title ?: $submission->article_title }}</h4>
                         @endif
                         <p class="mb-0" style="white-space: pre-line">{{ $submission->enhanced_caption }}</p>
-                    @else
+                    @elseif(!($submission->workflow_status === 'revised'
+                        && auth()->user()->canSubmitPosts()
+                        && (int) $submission->user_id === (int) auth()->id()))
                         <p class="text-muted mb-0">The review team has not provided an updated draft yet.</p>
                     @endif
                 </div>
@@ -187,3 +235,63 @@
     </div>
 </div>
 @endsection
+
+@if(auth()->user()->canSubmitPosts()
+    && (int) $submission->user_id === (int) auth()->id()
+    && $submission->workflow_status === 'revised')
+@push('scripts')
+<script>
+document.getElementById('submitterRevisionForm')?.addEventListener('submit', async function (event) {
+    event.preventDefault();
+
+    const form = event.currentTarget;
+    const button = document.getElementById('submitterRevisionButton');
+    const message = document.getElementById('submitterRevisionMessage');
+    const fields = Array.from(form.querySelectorAll('[name]'));
+    fields.forEach((field) => {
+        field.classList.remove('is-invalid');
+        const error = form.querySelector(`[data-error-for="${field.name}"]`);
+        if (error) error.textContent = '';
+    });
+
+    button.disabled = true;
+    message.className = 'small mb-2 text-muted';
+    message.textContent = 'Submitting your revision…';
+
+    try {
+        const response = await fetch(@json(route('api.submissions.revision', $submission)), {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+            },
+            body: new FormData(form)
+        });
+        const result = await response.json().catch(() => null);
+
+        if (!response.ok || !result?.success) {
+            if (result?.errors) {
+                Object.entries(result.errors).forEach(([fieldName, errors]) => {
+                    const field = form.querySelector(`[name="${fieldName}"]`);
+                    const error = form.querySelector(`[data-error-for="${fieldName}"]`);
+                    if (field) field.classList.add('is-invalid');
+                    if (error) error.textContent = errors.join(' ');
+                });
+            }
+            throw new Error(result?.message || 'Your revision could not be submitted. Please try again.');
+        }
+
+        message.className = 'small mb-2 text-success';
+        message.textContent = result.message;
+        window.setTimeout(() => window.location.reload(), 800);
+    } catch (error) {
+        message.className = 'small mb-2 text-danger';
+        message.textContent = error.message || 'Your revision could not be submitted. Please try again.';
+    } finally {
+        button.disabled = false;
+    }
+});
+</script>
+@endpush
+@endif

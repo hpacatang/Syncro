@@ -11,7 +11,10 @@ use App\Support\AppTime;
 use App\Notifications\EnhancementReadyForOrg;
 use App\Notifications\SubmissionApproved;
 use App\Notifications\SubmissionQueuedForReview;
+use App\Notifications\SubmissionResubmittedForReview;
 use App\Services\ContentSimilarityChecker;
+use App\Services\SubmissionLifecycleService;
+use App\Submission\Enums\SubmissionLifecycleStatus;
 use App\Support\SubmissionMedia;
 use App\Support\ReviewNotificationCleaner;
 use Illuminate\Http\Request;
@@ -676,6 +679,58 @@ class SubmissionController extends Controller
                 'error' => $e->getMessage()
             ], 500);
         }
+    }
+
+    public function resubmitRevision(Request $request, Submission $submission)
+    {
+        $this->authorize('revise', $submission);
+
+        $isArticle = $submission->isWebsiteArticle();
+        $contentMin = $isArticle ? Submission::WEBSITE_ARTICLE_CONTENT_MIN : 10;
+        $contentMax = $isArticle ? Submission::WEBSITE_ARTICLE_CONTENT_MAX : Submission::SOCIAL_MEDIA_CONTENT_MAX;
+        $validated = $request->validate([
+            'article_title' => [
+                Rule::requiredIf($isArticle),
+                'nullable',
+                'string',
+                'max:255',
+            ],
+            'original_caption' => "required|string|min:{$contentMin}|max:{$contentMax}",
+        ]);
+
+        $submission->article_title = $isArticle ? $validated['article_title'] : null;
+        $submission->original_caption = $validated['original_caption'];
+        $submission->enhanced_title = null;
+        $submission->enhanced_caption = null;
+        $submission->enhanced_by = null;
+        $submission->enhanced_at = null;
+
+        $submission = app(SubmissionLifecycleService::class)->transition(
+            $submission,
+            SubmissionLifecycleStatus::UnderPeerReview,
+            $request->user()
+        );
+
+        $reviewers = User::query()->whereIn('role', ['super_admin', 'admin']);
+        if ($submission->review_department_id === null) {
+            $reviewers->orWhere('role', 'pair');
+        } else {
+            $reviewers->orWhere(function ($query) use ($submission): void {
+                $query->where('role', 'department')
+                    ->where('department_id', $submission->review_department_id);
+            });
+        }
+
+        $reviewers->each(fn (User $reviewer) => $reviewer->notify(new SubmissionResubmittedForReview($submission)));
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Your revised submission has been sent back to the review team.',
+            'data' => [
+                'submission_id' => $submission->id,
+                'workflow_status' => $submission->workflow_status,
+            ],
+        ]);
     }
 
     /**

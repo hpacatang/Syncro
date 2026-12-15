@@ -26,7 +26,7 @@ class SubmissionLifecycleService
         'admin'      => ['dept_approved', 'approved', 'rejected', 'revised', 'posted'],
         'pair'       => ['approved', 'rejected', 'revised', 'posted'],
         'department' => ['dept_approved', 'approved', 'rejected', 'revised', 'posted'],
-        'org'        => ['approved', 'revised'],
+        'org'        => ['approved', 'revised', 'under_peer_review'],
     ];
 
     public function current(Submission $submission): SubmissionLifecycleStatus
@@ -176,6 +176,12 @@ class SubmissionLifecycleService
         }
 
         if ($actor->isDepartment()) {
+            if ($target === SubmissionLifecycleStatus::UnderPeerReview
+                && $this->current($submission) === SubmissionLifecycleStatus::Revised
+                && (int) $submission->user_id === (int) $actor->id) {
+                return true;
+            }
+
             return $actor->department_id !== null
                 && (int) $submission->review_department_id === (int) $actor->department_id
                 && in_array($target->value, self::ROLE_TARGETS['department'], true);
@@ -189,7 +195,9 @@ class SubmissionLifecycleService
             $current = $this->current($submission);
 
             return in_array($target->value, self::ROLE_TARGETS['org'], true)
-                && $current === SubmissionLifecycleStatus::UnderPeerReview;
+                && ($current === SubmissionLifecycleStatus::UnderPeerReview
+                    || ($current === SubmissionLifecycleStatus::Revised
+                        && $target === SubmissionLifecycleStatus::UnderPeerReview));
         }
 
         return false;

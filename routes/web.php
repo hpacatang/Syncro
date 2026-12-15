@@ -121,6 +121,8 @@ Route::middleware('auth')->group(function () {
             Route::post('/submissions', [SubmissionController::class, 'store']);
             Route::post('/submissions/{id}/org-review/approve', [SubmissionController::class, 'orgApproveEnhancement']);
             Route::post('/submissions/{id}/org-review/reject', [SubmissionController::class, 'orgRejectEnhancement']);
+            Route::post('/submissions/{submission}/revision', [SubmissionController::class, 'resubmitRevision'])
+                ->name('api.submissions.revision');
         });
 
         Route::middleware('role:super_admin,admin,pair,department')->group(function () {

@@ -73,4 +73,11 @@ class SubmissionPolicy
     {
         return $user->isOrg() && (int) $submission->user_id === (int) $user->id;
     }
+
+    public function revise(User $user, Submission $submission): bool
+    {
+        return $user->canSubmitPosts()
+            && (int) $submission->user_id === (int) $user->id
+            && $submission->workflow_status === 'revised';
+    }
 }
