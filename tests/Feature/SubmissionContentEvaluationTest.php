@@ -64,6 +64,11 @@ class SubmissionContentEvaluationTest extends TestCase
                         'content' => json_encode(['headline' => $headline, 'body' => $body]),
                     ],
                 ]],
+                'usage' => [
+                    'prompt_tokens' => 28,
+                    'completion_tokens' => 42,
+                    'total_tokens' => 70,
+                ],
             ]),
         ]);
 
@@ -77,7 +82,10 @@ class SubmissionContentEvaluationTest extends TestCase
             ->assertJsonPath('status', 'completed')
             ->assertJsonPath('result.data.submission_type', Submission::TYPE_WEBSITE_ARTICLE)
             ->assertJsonPath('result.data.article_title', $headline)
-            ->assertJsonPath('result.data.original_caption', $body);
+            ->assertJsonPath('result.data.original_caption', $body)
+            ->assertJsonPath('result.data.token_usage.input_tokens', 28)
+            ->assertJsonPath('result.data.token_usage.output_tokens', 42)
+            ->assertJsonPath('result.data.token_usage.total_tokens', 70);
 
         $this->assertDatabaseCount('submissions', 0);
         Http::assertSent(fn (ClientRequest $request) => str_contains(
@@ -108,6 +116,8 @@ class SubmissionContentEvaluationTest extends TestCase
                             'body' => 'Students and faculty gathered for a university research forum.',
                         ]),
                     ],
+                    'prompt_eval_count' => 36,
+                    'eval_count' => 19,
                 ])
                 ->push([
                     'message' => [
@@ -116,6 +126,8 @@ class SubmissionContentEvaluationTest extends TestCase
                             'body' => $articleBody,
                         ]),
                     ],
+                    'prompt_eval_count' => 180,
+                    'eval_count' => 96,
                 ]),
         ]);
 
@@ -130,6 +142,9 @@ class SubmissionContentEvaluationTest extends TestCase
             ->assertJsonPath('status', 'completed')
             ->assertJsonPath('result.data.submission_type', Submission::TYPE_SOCIAL_MEDIA)
             ->assertJsonPath('result.data.original_caption', 'Students and faculty gathered for a university research forum.')
+            ->assertJsonPath('result.data.token_usage.input_tokens', 36)
+            ->assertJsonPath('result.data.token_usage.output_tokens', 19)
+            ->assertJsonPath('result.data.token_usage.total_tokens', 55)
             ->json('result.data');
 
         $this->assertSame('ollama', $socialDraft['provider_used']);
@@ -146,7 +161,10 @@ class SubmissionContentEvaluationTest extends TestCase
             ->assertJsonPath('result.data.submission_type', Submission::TYPE_WEBSITE_ARTICLE)
             ->assertJsonPath('result.data.article_title', 'University hosts research forum')
             ->assertJsonPath('result.data.original_caption', $articleBody)
-            ->assertJsonPath('result.data.provider_used', 'ollama');
+            ->assertJsonPath('result.data.provider_used', 'ollama')
+            ->assertJsonPath('result.data.token_usage.input_tokens', 180)
+            ->assertJsonPath('result.data.token_usage.output_tokens', 96)
+            ->assertJsonPath('result.data.token_usage.total_tokens', 276);
 
         Http::assertSentCount(2);
         Http::assertSent(fn (ClientRequest $request) => $request->url() === 'http://ollama.test/api/chat'

@@ -307,6 +307,27 @@ function applyGeneratedDraft(data) {
     }
 }
 
+function draftTokenUsageSummary(usage) {
+    const outputTokens = Number.isInteger(usage?.output_tokens) && usage.output_tokens >= 0
+        ? usage.output_tokens
+        : null;
+    const totalTokens = Number.isInteger(usage?.total_tokens) && usage.total_tokens >= 0
+        ? usage.total_tokens
+        : null;
+
+    if (outputTokens !== null && totalTokens !== null) {
+        return `${outputTokens} output tokens used (${totalTokens} total including the prompt).`;
+    }
+    if (outputTokens !== null) {
+        return `${outputTokens} output tokens used.`;
+    }
+    if (totalTokens !== null) {
+        return `${totalTokens} total tokens used, including the prompt.`;
+    }
+
+    return 'Token usage was not reported by the provider.';
+}
+
 document.getElementById('generateDraftButton').addEventListener('click', async (event) => {
     const prompt = document.getElementById('draftPrompt').value.trim();
     const message = document.getElementById('draftMessage');
@@ -374,25 +395,26 @@ document.getElementById('generateDraftButton').addEventListener('click', async (
         if (!result.success) throw new Error(result.message || 'AI drafting is unavailable. Write your submission manually.');
 
         message.className = 'alert alert-success mt-3 mb-0 py-2';
+        const tokenUsageSummary = draftTokenUsageSummary(result.data.token_usage);
         const contentChangedWhileWaiting = contentInput.value !== startingContent
             || articleTitleInput.value !== startingTitle
             || document.querySelector('input[name="submission_type"]:checked').value !== startingType;
 
         if (contentChangedWhileWaiting) {
-            message.textContent = 'Draft generated. Your edits were kept; apply the AI draft only if you want to replace them. ';
+            message.textContent = `Draft finished: ${tokenUsageSummary} Your edits were kept; apply the AI draft only if you want to replace them. `;
             const applyButton = document.createElement('button');
             applyButton.type = 'button';
             applyButton.className = 'btn btn-sm btn-outline-success ms-2';
             applyButton.textContent = 'Apply AI draft';
             applyButton.addEventListener('click', () => {
                 applyGeneratedDraft(result.data);
-                message.textContent = 'Draft applied. Review and edit it before submitting.';
+                message.textContent = `Draft applied. ${tokenUsageSummary} Review and edit it before submitting.`;
                 contentInput.focus();
             }, { once: true });
             message.appendChild(applyButton);
         } else {
             applyGeneratedDraft(result.data);
-            message.textContent = 'Draft generated. Review and edit it before submitting.';
+            message.textContent = `Draft finished: ${tokenUsageSummary} Review and edit it before submitting.`;
             contentInput.focus();
         }
     } catch (error) {

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Submission;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -20,12 +21,13 @@ class SubmissionDraftGenerator
     {
         $isArticle = $submissionType === Submission::TYPE_WEBSITE_ARTICLE;
         $systemPrompt = $this->prompt($isArticle, $tone);
-        $content = match ($provider) {
+        $generation = match ($provider) {
             'gemini' => $this->draftWithGemini($prompt, $systemPrompt, $maxTokens),
             'deepseek' => $this->draftWithDeepseek($prompt, $systemPrompt, $maxTokens),
             'ollama' => $this->draftWithOllama($prompt, $systemPrompt, $maxTokens),
             default => $this->draftWithOpenAI($prompt, $systemPrompt, $maxTokens),
         };
+        $content = $generation['content'] ?? null;
         $draft = is_string($content) ? json_decode($content, true) : null;
         $body = is_array($draft) && is_string($draft['body'] ?? null)
             ? trim($draft['body'])
@@ -55,6 +57,7 @@ class SubmissionDraftGenerator
                 'article_title' => $headline,
                 'original_caption' => $body,
                 'provider_used' => $provider,
+                'token_usage' => $generation['token_usage'],
             ],
         ];
     }
@@ -75,7 +78,7 @@ class SubmissionDraftGenerator
             .'Do not include markdown fences or commentary. The submitter must review the draft before sending it to reviewers; never imply that the content has been published.';
     }
 
-    private function draftWithOpenAI(string $prompt, string $systemPrompt, int $maxTokens): ?string
+    private function draftWithOpenAI(string $prompt, string $systemPrompt, int $maxTokens): ?array
     {
         return $this->callLlm(
             config('services.openai.key'),
@@ -88,12 +91,12 @@ class SubmissionDraftGenerator
                 'response_format' => ['type' => 'json_object'],
                 'max_completion_tokens' => $maxTokens,
             ]),
-            fn ($response) => $response->json('choices.0.message.content'),
+            fn (Response $response) => $response->json('choices.0.message.content'),
             'OpenAI submission draft'
         );
     }
 
-    private function draftWithGemini(string $prompt, string $systemPrompt, int $maxTokens): ?string
+    private function draftWithGemini(string $prompt, string $systemPrompt, int $maxTokens): ?array
     {
         return $this->callLlm(
             config('services.gemini.key'),
@@ -113,12 +116,12 @@ class SubmissionDraftGenerator
                     ],
                 ]
             ),
-            fn ($response) => $response->json('candidates.0.content.parts.0.text'),
+            fn (Response $response) => $response->json('candidates.0.content.parts.0.text'),
             'Gemini submission draft'
         );
     }
 
-    private function draftWithDeepseek(string $prompt, string $systemPrompt, int $maxTokens): ?string
+    private function draftWithDeepseek(string $prompt, string $systemPrompt, int $maxTokens): ?array
     {
         return $this->callLlm(
             config('services.deepseek.key'),
@@ -131,12 +134,12 @@ class SubmissionDraftGenerator
                 'response_format' => ['type' => 'json_object'],
                 'max_tokens' => $maxTokens,
             ]),
-            fn ($response) => $response->json('choices.0.message.content'),
+            fn (Response $response) => $response->json('choices.0.message.content'),
             'DeepSeek submission draft'
         );
     }
 
-    private function draftWithOllama(string $prompt, string $systemPrompt, int $maxTokens): ?string
+    private function draftWithOllama(string $prompt, string $systemPrompt, int $maxTokens): ?array
     {
         $baseUrl = rtrim((string) config('services.ollama.base_url'), '/');
         $model = (string) config('services.ollama.model');
@@ -163,12 +166,12 @@ class SubmissionDraftGenerator
                         'num_predict' => $maxTokens,
                     ],
                 ]),
-            fn ($response) => $response->json('message.content'),
+            fn (Response $response) => $response->json('message.content'),
             'Ollama submission draft'
         );
     }
 
-    private function callLlm(?string $apiKey, callable $request, callable $parse, string $provider): ?string
+    private function callLlm(?string $apiKey, callable $request, callable $parse, string $provider): ?array
     {
         if (! $apiKey) {
             return null;
@@ -184,12 +187,56 @@ class SubmissionDraftGenerator
 
             $content = $parse($response);
 
-            return is_string($content) && trim($content) !== '' ? trim($content) : null;
+            if (! is_string($content) || trim($content) === '') {
+                return null;
+            }
+
+            return [
+                'content' => trim($content),
+                'token_usage' => $this->tokenUsage($response, $provider),
+            ];
         } catch (Throwable $exception) {
             Log::error("{$provider} request failed.", ['exception' => $exception::class]);
 
             return null;
         }
+    }
+
+    private function tokenUsage(Response $response, string $provider): array
+    {
+        [$inputTokens, $outputTokens, $totalTokens] = match (true) {
+            Str::startsWith($provider, 'Ollama') => [
+                $response->json('prompt_eval_count'),
+                $response->json('eval_count'),
+                null,
+            ],
+            Str::startsWith($provider, 'Gemini') => [
+                $response->json('usageMetadata.promptTokenCount'),
+                $response->json('usageMetadata.candidatesTokenCount'),
+                $response->json('usageMetadata.totalTokenCount'),
+            ],
+            default => [
+                $response->json('usage.prompt_tokens'),
+                $response->json('usage.completion_tokens'),
+                $response->json('usage.total_tokens'),
+            ],
+        };
+
+        $inputTokens = $this->reportedTokenCount($inputTokens);
+        $outputTokens = $this->reportedTokenCount($outputTokens);
+        $totalTokens = $this->reportedTokenCount($totalTokens)
+            ?? ($inputTokens !== null && $outputTokens !== null ? $inputTokens + $outputTokens : null);
+
+        return [
+            'input_tokens' => $inputTokens,
+            'output_tokens' => $outputTokens,
+            'total_tokens' => $totalTokens,
+        ];
+    }
+
+    private function reportedTokenCount(mixed $value): ?int
+    {
+        return is_int($value) && $value >= 0 ? $value : null;
     }
 
     private function unavailable(): array
