@@ -10,6 +10,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use App\Models\AIKey;
 use Throwable;
 
 class GenerateSubmissionDraft implements ShouldQueue
@@ -43,11 +44,13 @@ class GenerateSubmissionDraft implements ShouldQueue
         );
 
         try {
+            $apiKey = $this->apiKey();
             $result = $generator->generate(
                 $this->prompt,
                 $this->submissionType,
                 $this->provider,
-                $this->tone
+                $this->tone,
+                $apiKey
             );
             $this->storeResult($result);
         } catch (Throwable $exception) {
@@ -90,5 +93,28 @@ class GenerateSubmissionDraft implements ShouldQueue
             ['status' => $result['success'] ? 'completed' : 'failed', 'result' => $result],
             now()->addMinutes(15)
         );
+    }
+
+    private function apiKey(): ?string
+    {
+        if ($this->provider === 'ollama') {
+            return null;
+        }
+
+        $savedKey = AIKey::query()
+            ->where('user_id', $this->userId)
+            ->where('provider', $this->provider)
+            ->first();
+
+        if ($savedKey) {
+            return $savedKey->api_key;
+        }
+
+        return match ($this->provider) {
+            'openai' => config('services.openai.key'),
+            'gemini' => config('services.gemini.key'),
+            'deepseek' => config('services.deepseek.key'),
+            default => null,
+        };
     }
 }

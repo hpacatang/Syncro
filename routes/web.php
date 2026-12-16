@@ -14,6 +14,7 @@ use App\Http\Controllers\SubmissionMediaController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\ResolutionLetterController;
 use App\Http\Controllers\AccountVerificationDocumentController;
+use App\Http\Controllers\AIKeyController;
 
 Route::get('/', function () {
     return redirect('login');
@@ -42,6 +43,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/notifications/recent', [NotificationController::class, 'recent'])->name('notifications.recent');
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
     Route::post('/notifications/{id}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
+
+    Route::middleware('role:org,department')->group(function () {
+        Route::get('/dashboard/ai-settings', [AIKeyController::class, 'create'])->name('dashboard.ai-settings');
+        Route::post('/dashboard/ai-settings', [AIKeyController::class, 'store'])->name('ai.store');
+        Route::delete('/dashboard/ai-settings/{provider}', [AIKeyController::class, 'remove'])->name('ai.remove');
+    });
 
     Route::middleware('role:super_admin,admin,pair,department')->group(function () {
         Route::get('/dashboard', [MainController::class, 'index'])->name('dashboard');
@@ -78,13 +85,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/org/dashboard', [MainController::class, 'orgDashboard'])->name('org.dashboard');
         Route::get('/org/submit', function () {
             return view('Submission.OrgSubmit', [
-                'configuredProviders' => [
-                    'openai' => (bool) config('services.openai.key'),
-                    'gemini' => (bool) config('services.gemini.key'),
-                    'deepseek' => (bool) config('services.deepseek.key'),
-                    'ollama' => filled(config('services.ollama.model'))
-                        && filled(config('services.ollama.base_url')),
-                ],
+                'configuredProviders' => app(AIKeyController::class)->configuredProvidersFor(auth()->user()),
             ]);
         })->name('org.submit');
         Route::get('/org/submissions', [MainController::class, 'submissions'])->name('org.submissions');
@@ -96,13 +97,7 @@ Route::middleware('auth')->group(function () {
     Route::middleware(['role:department', 'dept.approved'])->group(function () {
         Route::get('/department/submit', function () {
             return view('Submission.OrgSubmit', [
-                'configuredProviders' => [
-                    'openai' => (bool) config('services.openai.key'),
-                    'gemini' => (bool) config('services.gemini.key'),
-                    'deepseek' => (bool) config('services.deepseek.key'),
-                    'ollama' => filled(config('services.ollama.model'))
-                        && filled(config('services.ollama.base_url')),
-                ],
+                'configuredProviders' => app(AIKeyController::class)->configuredProvidersFor(auth()->user()),
             ]);
         })->name('department.submit');
     });

@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\FeedbackController;
 use App\Http\Controllers\UserManagementController;
+use App\Http\Controllers\AIKeyController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -19,6 +20,12 @@ Route::middleware(['auth:sanctum', 'api.role:admin,pair'])->group(function () {
         'destroy' => 'api.users.destroy',
     ]);
 });
+
+Route::get('/api-keys', [AIKeyController::class, 'index'])->middleware('auth:sanctum');
+Route::post('/api-keys', [AIKeyController::class, 'store'])->middleware('auth:sanctum');
+Route::get('/api-keys/{provider}', [AIKeyController::class, 'show'])->middleware('auth:sanctum');
+Route::put('/api-keys/{provider}', [AIKeyController::class, 'update'])->middleware('auth:sanctum');
+Route::delete('/api-keys/{provider}', [AIKeyController::class, 'destroy'])->middleware('auth:sanctum');
 
 Route::get('/submissions/{submission_id}/feedback', [FeedbackController::class, 'index']);
 Route::post('/submissions/{submission_id}/feedback', [FeedbackController::class, 'store']);

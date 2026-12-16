@@ -30,6 +30,9 @@
             ['route' => $subRoute, 'match' => [$subRoute, 'dashboard.submissions', 'org.submissions', 'org.submit'], 'icon' => 'bi-folder2-open', 'label' => $isOrg ? 'My submissions' : ($isDepartment ? 'Review submissions' : 'Submission queue')],
             ['route' => $notifRoute, 'match' => [$notifRoute], 'icon' => 'bi-bell', 'label' => 'Notifications'],
         ];
+        if (auth()->user()->canSubmitPosts()) {
+            $workspaceItems[] = ['route' => 'dashboard.ai-settings', 'match' => ['dashboard.ai-settings'], 'icon' => 'bi-robot', 'label' => 'AI Settings'];
+        }
         if ($isOrg || auth()->user()->isStaffReviewer()) {
             $workspaceItems[] = ['route' => 'staff.media-gallery', 'match' => ['staff.media-gallery'], 'icon' => 'bi-image', 'label' => 'Media gallery'];
         }

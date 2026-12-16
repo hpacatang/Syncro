@@ -144,9 +144,13 @@ Add credentials to the server-side `.env` only. Never commit secrets, paste them
 
 The Ollama service must be reachable from the Laravel process. Draft generation is queued; run a worker and ensure the queue retry window exceeds the job timeout. If Laravel runs in a container, `127.0.0.1` refers to that container, not the host. Do not expose Ollama's API publicly.
 
+Submitter accounts can save a personal OpenAI, Gemini, or DeepSeek key from AI Settings. Personal keys are encrypted with Laravel's `APP_KEY` and take precedence over the deployment-level key; if no personal key is saved, the deployment-level `.env` key is used. Keep `APP_KEY` backed up and protected because saved keys cannot be decrypted without it. Keys created by the earlier one-way-hash implementation cannot be recovered; the security migration removes those entries, and users must save those keys again.
+
 AI-generated text is a draft, not a verified source. Reviewers are responsible for checking facts before approval.
 
 Run `php artisan ai:check-providers` to check configured AI providers with short synthetic requests. The command reports safe diagnostic metadata, not generated text or credentials; it does not establish account quota or billing status.
+
+Run `php artisan ai:benchmark-drafts` to compare the configured Ollama model on synthetic social-post and website-article prompts at output limits `50,100,900,4000`. It reports Ollama's prompt/output token counts, elapsed time, JSON validity, and whether the result meets the app's content-length rules; generated text is not printed unless `--show-output` is supplied. You can pass other limits with `--limits=50,100,900,4000` (1–8 distinct values, each from 1 to 12000). This makes real sequential Ollama requests and may take several minutes. The structural checks do not assess factual accuracy, tone, or overall quality, so review drafts manually before treating a limit as satisfactory. Automated feature tests should continue using `Http::fake()` and must not make live model calls.
 
 ### Facebook Page publishing
 

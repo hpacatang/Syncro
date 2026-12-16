@@ -43,6 +43,8 @@ class SubmissionContentEvaluationTest extends TestCase
         $this->assertSame(Submission::TYPE_SOCIAL_MEDIA, $socialPost['submission_type']);
         $this->assertNull($socialPost['article_title']);
         $this->assertSame([], $socialPost['links']);
+        $this->assertIsString($socialPost['submitted_at']);
+        $this->assertNotSame('', $socialPost['submitted_at']);
         $this->assertSame(Submission::TYPE_WEBSITE_ARTICLE, $article['submission_type']);
         $this->assertSame('University announces its annual research forum', $article['article_title']);
     }

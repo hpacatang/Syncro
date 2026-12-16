@@ -38,6 +38,8 @@ class Submission extends Model
         'updated_at' => 'datetime',
     ];
 
+    protected $appends = ['submitted_at'];
+
     protected static function booted(): void
     {
         static::addGlobalScope(new OrgOwnedSubmissionScope);
@@ -50,6 +52,11 @@ class Submission extends Model
 
         static::saved(fn () => self::invalidateDashboardStats());
         static::deleted(fn () => self::invalidateDashboardStats());
+    }
+
+    public function getSubmittedAtAttribute(): ?string
+    {
+        return $this->created_at?->toISOString();
     }
 
     private static function invalidateDashboardStats(): void

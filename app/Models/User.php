@@ -45,6 +45,11 @@ class User extends Authenticatable
         return $this->hasMany(Media::class, 'uploaded_by');
     }
 
+    public function aiKeys(): HasMany
+    {
+        return $this->hasMany(AIKey::class);
+    }
+
     public function notifications(): MorphMany
     {
         return $this->morphMany(Notification::class, 'notifiable')->latest();
