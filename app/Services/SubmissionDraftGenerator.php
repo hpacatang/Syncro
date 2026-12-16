@@ -10,10 +10,15 @@ use Throwable;
 
 class SubmissionDraftGenerator
 {
-    public function generate(string $prompt, string $submissionType, string $provider, string $tone): array
+    public function generate(
+        string $prompt,
+        string $submissionType,
+        string $provider,
+        string $tone,
+        int $maxTokens
+    ): array
     {
         $isArticle = $submissionType === Submission::TYPE_WEBSITE_ARTICLE;
-        $maxTokens = $isArticle ? 4000 : 900;
         $systemPrompt = $this->prompt($isArticle, $tone);
         $content = match ($provider) {
             'gemini' => $this->draftWithGemini($prompt, $systemPrompt, $maxTokens),

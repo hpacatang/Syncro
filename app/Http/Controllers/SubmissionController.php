@@ -362,7 +362,10 @@ class SubmissionController extends Controller
             'prompt' => ['required', 'string', 'min:10', 'max:6000'],
             'llm_provider' => ['required', Rule::in(['openai', 'gemini', 'deepseek', 'ollama'])],
             'tone' => ['required', Rule::in(['formal', 'friendly', 'enthusiastic', 'urgent', 'professional'])],
+            'max_tokens' => ['sometimes', 'integer', 'min:50', 'max:4000'],
         ]);
+        $maxTokens = $validated['max_tokens']
+            ?? ($validated['submission_type'] === Submission::TYPE_WEBSITE_ARTICLE ? 4000 : 900);
 
         $requestId = (string) Str::uuid();
         Cache::put(
@@ -377,7 +380,8 @@ class SubmissionController extends Controller
             $validated['prompt'],
             $validated['submission_type'],
             $validated['llm_provider'],
-            $validated['tone']
+            $validated['tone'],
+            $maxTokens
         );
 
         return response()->json([

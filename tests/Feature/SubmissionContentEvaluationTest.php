@@ -83,7 +83,8 @@ class SubmissionContentEvaluationTest extends TestCase
         Http::assertSent(fn (ClientRequest $request) => str_contains(
             $request->data()['messages'][0]['content'],
             'Do not invent dates'
-        ) && $request->data()['messages'][1]['content'] === 'The university hosted a research forum for students and faculty.');
+        ) && $request->data()['messages'][1]['content'] === 'The university hosted a research forum for students and faculty.'
+            && $request['max_completion_tokens'] === 4000);
     }
 
     public function test_ollama_drafts_social_posts_and_articles_using_the_submission_guardrails(): void
@@ -123,6 +124,7 @@ class SubmissionContentEvaluationTest extends TestCase
             'prompt' => 'The university research forum took place on campus today.',
             'llm_provider' => 'ollama',
             'tone' => 'professional',
+            'max_tokens' => 250,
         ])
             ->assertOk()
             ->assertJsonPath('status', 'completed')
@@ -137,6 +139,7 @@ class SubmissionContentEvaluationTest extends TestCase
             'prompt' => 'The university research forum took place on campus today.',
             'llm_provider' => 'ollama',
             'tone' => 'formal',
+            'max_tokens' => 1200,
         ])
             ->assertOk()
             ->assertJsonPath('status', 'completed')
@@ -150,10 +153,10 @@ class SubmissionContentEvaluationTest extends TestCase
             && $request['model'] === 'qwen3:8b'
             && $request['stream'] === false
             && $request['format'] === 'json'
-            && $request['options']['num_predict'] === 900
+            && $request['options']['num_predict'] === 250
             && str_contains($request['messages'][0]['content'], 'Do not invent dates')
             && $request['messages'][1]['content'] === 'The university research forum took place on campus today.');
-        Http::assertSent(fn (ClientRequest $request) => $request['options']['num_predict'] === 4000
+        Http::assertSent(fn (ClientRequest $request) => $request['options']['num_predict'] === 1200
             && str_contains($request['messages'][0]['content'], 'detailed multi-paragraph body')
             && $request['messages'][1]['content'] === 'The university research forum took place on campus today.');
 
@@ -203,16 +206,39 @@ class SubmissionContentEvaluationTest extends TestCase
                 'prompt' => 'The university community research forum took place today.',
                 'llm_provider' => 'ollama',
                 'tone' => 'professional',
+                'max_tokens' => 333,
             ])
             ->assertAccepted()
             ->assertJsonPath('status', 'queued');
 
         $this->assertSame($originalExecutionLimit, (int) ini_get('max_execution_time'));
         Http::assertNothingSent();
-        Queue::assertPushed(GenerateSubmissionDraft::class);
+        Queue::assertPushed(
+            GenerateSubmissionDraft::class,
+            fn (GenerateSubmissionDraft $job): bool => $job->maxTokens === 333
+        );
         $this->getJson('/api/submissions/generate-draft/'.$response->json('request_id'))
             ->assertOk()
             ->assertJsonPath('status', 'queued');
+    }
+
+    public function test_invalid_maximum_token_limit_is_rejected_before_queuing(): void
+    {
+        $submitter = User::factory()->org()->create();
+        Queue::fake();
+
+        $this->actingAs($submitter)
+            ->postJson('/api/submissions/generate-draft', [
+                'submission_type' => Submission::TYPE_SOCIAL_MEDIA,
+                'prompt' => 'The university community research forum took place today.',
+                'llm_provider' => 'ollama',
+                'tone' => 'professional',
+                'max_tokens' => 4001,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('max_tokens');
+
+        Queue::assertNothingPushed();
     }
 
     public function test_submitters_can_continue_manually_when_ai_drafting_is_unavailable(): void

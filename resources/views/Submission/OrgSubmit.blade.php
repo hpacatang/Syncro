@@ -92,6 +92,11 @@
                                         <option value="enthusiastic">Enthusiastic tone</option>
                                         <option value="urgent">Urgent tone</option>
                                     </select>
+                                    <div style="max-width: 190px;">
+                                        <label for="draftMaxTokens" class="form-label mb-1">Maximum output tokens</label>
+                                        <input id="draftMaxTokens" class="form-control" type="number" min="50" max="4000" step="1" value="900" required aria-describedby="draftMaxTokensHelp">
+                                        <div id="draftMaxTokensHelp" class="form-text">The model may use fewer tokens. Very low limits can cut off a draft.</div>
+                                    </div>
                                     <button
                                         type="button"
                                         class="btn btn-outline-primary"
@@ -254,9 +259,14 @@ const articleTitleInput = document.getElementById('articleTitle');
 const contentInput = document.getElementById('caption');
 const contentLabel = document.getElementById('contentLabel');
 const contentHelp = document.getElementById('contentHelp');
+const draftMaxTokensInput = document.getElementById('draftMaxTokens');
+let draftMaxTokensTouched = false;
 
 function updateContentTypeFields() {
     const isArticle = document.querySelector('input[name="submission_type"]:checked').value === 'website_article';
+    if (!draftMaxTokensTouched) {
+        draftMaxTokensInput.value = isArticle ? '4000' : '900';
+    }
     articleTitleGroup.classList.toggle('d-none', !isArticle);
     articleTitleInput.disabled = !isArticle;
     articleTitleInput.required = isArticle;
@@ -274,6 +284,9 @@ function updateContentTypeFields() {
         : '<i class="fas fa-info-circle"></i> Keep it concise. Maximum 2,200 characters.';
 }
 
+draftMaxTokensInput.addEventListener('input', () => {
+    draftMaxTokensTouched = true;
+});
 contentTypeInputs.forEach((input) => input.addEventListener('change', updateContentTypeFields));
 updateContentTypeFields();
 
@@ -327,7 +340,8 @@ document.getElementById('generateDraftButton').addEventListener('click', async (
                 submission_type: document.querySelector('input[name="submission_type"]:checked').value,
                 prompt,
                 llm_provider: draftProvider.value,
-                tone: document.getElementById('draftTone').value
+                tone: document.getElementById('draftTone').value,
+                max_tokens: Number(draftMaxTokensInput.value)
             })
         });
         const request = await response.json().catch(() => null);

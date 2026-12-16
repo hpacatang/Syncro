@@ -31,7 +31,8 @@ class GenerateSubmissionDraft implements ShouldQueue
         public string $prompt,
         public string $submissionType,
         public string $provider,
-        public string $tone
+        public string $tone,
+        public int $maxTokens
     ) {}
 
     public function handle(SubmissionDraftGenerator $generator): void
@@ -47,7 +48,8 @@ class GenerateSubmissionDraft implements ShouldQueue
                 $this->prompt,
                 $this->submissionType,
                 $this->provider,
-                $this->tone
+                $this->tone,
+                $this->maxTokens
             );
             $this->storeResult($result);
         } catch (Throwable $exception) {
